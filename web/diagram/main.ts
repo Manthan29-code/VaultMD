@@ -108,6 +108,26 @@ function sanitizeSvg(rawSvg: string): string {
   });
 }
 
+function fitSvgToViewport() {
+  const svgNode = stageEl.querySelector('svg');
+  if (!svgNode) return;
+
+  const vb = svgNode.viewBox?.baseVal;
+  const attrW = Number.parseFloat(svgNode.getAttribute('width') ?? '');
+  const attrH = Number.parseFloat(svgNode.getAttribute('height') ?? '');
+  const natW = vb && vb.width > 0 ? vb.width : Number.isFinite(attrW) && attrW > 0 ? attrW : 600;
+  const natH = vb && vb.height > 0 ? vb.height : Number.isFinite(attrH) && attrH > 0 ? attrH : 400;
+
+  const maxW = Math.max(240, window.innerWidth * 0.92);
+  const maxH = Math.max(200, window.innerHeight * 0.78);
+  const fit = Math.min(maxW / natW, maxH / natH);
+
+  svgNode.style.width = `${Math.max(120, Math.round(natW * fit))}px`;
+  svgNode.style.height = `${Math.max(80, Math.round(natH * fit))}px`;
+  svgNode.style.maxWidth = 'none';
+  svgNode.style.maxHeight = 'none';
+}
+
 async function renderDiagram(msg: IncomingMessage) {
   const kind = msg.kind ?? 'mermaid';
   const source = msg.source ?? '';
@@ -139,15 +159,13 @@ async function renderDiagram(msg: IncomingMessage) {
     }
 
     stageEl.innerHTML = cleanSvg;
-    const svgNode = stageEl.querySelector('svg');
-    if (svgNode) {
-      svgNode.style.maxWidth = '92vw';
-      svgNode.style.maxHeight = '78vh';
-      svgNode.style.width = 'auto';
-      svgNode.style.height = 'auto';
-    }
+    fitSvgToViewport();
     resetTransform();
-    postToApp({
+    window.addEventListener('resize', () => {
+  fitSvgToViewport();
+});
+
+postToApp({
       type: 'renderDone',
       noteId: currentNoteId,
       revision: currentRevision,
@@ -155,7 +173,11 @@ async function renderDiagram(msg: IncomingMessage) {
   } catch (err) {
     const errText = err instanceof Error ? err.message : 'Failed to render diagram';
     stageEl.textContent = errText;
-    postToApp({
+    window.addEventListener('resize', () => {
+  fitSvgToViewport();
+});
+
+postToApp({
       type: 'error',
       noteId: currentNoteId,
       revision: currentRevision,
@@ -202,7 +224,11 @@ async function handleExport(format: 'png' | 'svg') {
   try {
     const { svgString, width, height } = buildNormalizedSvgForExport();
     if (format === 'svg') {
-      postToApp({
+      window.addEventListener('resize', () => {
+  fitSvgToViewport();
+});
+
+postToApp({
         type: 'diagramExportData',
         noteId: currentNoteId,
         revision: currentRevision,
@@ -234,7 +260,11 @@ async function handleExport(format: 'png' | 'svg') {
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
     const pngDataUrl = canvas.toDataURL('image/png');
-    postToApp({
+    window.addEventListener('resize', () => {
+  fitSvgToViewport();
+});
+
+postToApp({
       type: 'diagramExportData',
       noteId: currentNoteId,
       revision: currentRevision,
@@ -242,7 +272,11 @@ async function handleExport(format: 'png' | 'svg') {
       data: pngDataUrl,
     });
   } catch (err) {
-    postToApp({
+    window.addEventListener('resize', () => {
+  fitSvgToViewport();
+});
+
+postToApp({
       type: 'error',
       noteId: currentNoteId,
       revision: currentRevision,
@@ -367,6 +401,10 @@ document.addEventListener('message', (event) => {
 });
 window.addEventListener('message', (event) => {
   handleMessage(event.data);
+});
+
+window.addEventListener('resize', () => {
+  fitSvgToViewport();
 });
 
 postToApp({

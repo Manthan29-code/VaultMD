@@ -142,6 +142,26 @@ function AppUpdateChecker() {
   );
 }
 
+function RootStack() {
+  const theme = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: theme.colors.background },
+      }}
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen name="note/[id]" />
+      <Stack.Screen name="diagram" />
+      <Stack.Screen name="search" />
+      <Stack.Screen name="trash" />
+      <Stack.Screen name="external" />
+      <Stack.Screen name="settings" />
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
@@ -149,15 +169,7 @@ export default function RootLayout() {
         <DbBootstrap>
           <IncomingShareListener />
           <AppUpdateChecker />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="note/[id]" />
-            <Stack.Screen name="diagram" />
-            <Stack.Screen name="search" />
-            <Stack.Screen name="trash" />
-            <Stack.Screen name="external" />
-            <Stack.Screen name="settings" />
-          </Stack>
+          <RootStack />
         </DbBootstrap>
       </AppThemeProvider>
     </SafeAreaProvider>

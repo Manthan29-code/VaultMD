@@ -23,18 +23,26 @@ export const diagramExportService = {
     file.create({ overwrite: true });
 
     if (format === 'svg') {
-      await file.write(data, { encoding: 'utf8' });
+      file.write(data);
     } else {
       const base64 = data.replace(/^data:image\/png;base64,/, '');
-      await file.write(base64, { encoding: 'base64' });
+      file.write(base64, { encoding: 'base64' });
     }
 
     const canShare = await Sharing.isAvailableAsync();
     if (canShare) {
-      await Sharing.shareAsync(file.uri, {
-        mimeType: format === 'png' ? 'image/png' : 'image/svg+xml',
-        dialogTitle: `Export Diagram (${format.toUpperCase()})`,
-      });
+      const mimeType = format === 'png' ? 'image/png' : 'image/svg+xml';
+      try {
+        await Sharing.shareAsync(file.uri, {
+          mimeType,
+          dialogTitle: `Export Diagram (${format.toUpperCase()})`,
+        });
+      } catch {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: 'application/octet-stream',
+          dialogTitle: `Export Diagram (${format.toUpperCase()})`,
+        });
+      }
     }
 
     return file.uri;

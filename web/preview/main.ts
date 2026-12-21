@@ -298,6 +298,11 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     }
   }
 
+  // Strip inline style attributes everywhere except inside KaTeX math elements
+  if (node.hasAttribute('style') && !node.closest('.katex')) {
+    node.removeAttribute('style');
+  }
+
   // Strip unsafe href/xlink:href inside SVG elements
   const href = node.getAttribute('href') ?? node.getAttribute('xlink:href');
   if (href && node.namespaceURI === 'http://www.w3.org/2000/svg') {
@@ -346,7 +351,6 @@ const SANITIZE_CONFIG = {
     'onmouseover',
     'onfocus',
     'onblur',
-    'style',
   ],
   ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|note|note-title):|data:image\/)/i,
 };
