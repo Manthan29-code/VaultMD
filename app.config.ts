@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     allowBackup: false,
     predictiveBackGestureEnabled: false,
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
+      backgroundColor: '#3D4EB1',
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
@@ -89,6 +89,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         microphonePermission: false,
       },
     ],
+    [
+      'expo-build-properties',
+      {
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          enablePngCrunchInReleaseBuilds: true,
+          useLegacyPackaging: true,
+        },
+      },
+    ],
+    './plugins/withAndroidSplits',
   ],
   experiments: {
     typedRoutes: true,
