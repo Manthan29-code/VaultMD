@@ -11,6 +11,15 @@ export const foldersRepo = {
       .all();
   },
 
+  listPinned(): FolderRow[] {
+    return db
+      .select()
+      .from(folders)
+      .where(eq(folders.pinned, true))
+      .orderBy(asc(sql`lower(${folders.name})`))
+      .all();
+  },
+
   getById(id: string): FolderRow | undefined {
     return db.select().from(folders).where(eq(folders.id, id)).get();
   },
@@ -42,6 +51,13 @@ export const foldersRepo = {
   move(id: string, parentId: string | null, updatedAt: number): void {
     db.update(folders)
       .set({ parentId, updatedAt })
+      .where(eq(folders.id, id))
+      .run();
+  },
+
+  setPinned(id: string, pinned: boolean, updatedAt: number): void {
+    db.update(folders)
+      .set({ pinned, updatedAt })
       .where(eq(folders.id, id))
       .run();
   },

@@ -635,16 +635,6 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
           />
           <Divider />
           <Menu.Item
-            leadingIcon={note.pinned ? 'pin-off-outline' : 'pin-outline'}
-            title={note.pinned ? 'Unpin' : 'Pin'}
-            onPress={() => {
-              setMenuVisible(false);
-              const nextPinned = !note.pinned;
-              notesService.setPinned(note.id, nextPinned);
-              setNote({ ...note, pinned: nextPinned });
-            }}
-          />
-          <Menu.Item
             leadingIcon="pencil-outline"
             title="Rename"
             onPress={() => {

@@ -1,19 +1,19 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import type { NoteRow } from '@/db/schema';
+import type { FolderRow } from '@/db/schema';
 import { radius, spacing } from '@/theme';
 
 interface PinnedStripProps {
-  notes: NoteRow[];
-  onOpenNote: (note: NoteRow) => void;
-  onUnpinNote: (note: NoteRow) => void;
+  folders: FolderRow[];
+  onOpenFolder: (folder: FolderRow) => void;
+  onUnpinFolder: (folder: FolderRow) => void;
 }
 
-export function PinnedStrip({ notes, onOpenNote, onUnpinNote }: PinnedStripProps) {
+export function PinnedStrip({ folders, onOpenFolder, onUnpinFolder }: PinnedStripProps) {
   const theme = useTheme();
 
-  if (notes.length === 0) {
+  if (folders.length === 0) {
     return null;
   }
 
@@ -23,16 +23,16 @@ export function PinnedStrip({ notes, onOpenNote, onUnpinNote }: PinnedStripProps
         variant="labelMedium"
         style={[styles.label, { color: theme.colors.onSurfaceVariant }]}
       >
-        PINNED
+        PINNED FOLDERS
       </Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {notes.map((note) => (
+        {folders.map((folder) => (
           <Surface
-            key={note.id}
+            key={folder.id}
             elevation={1}
             style={[
               styles.card,
@@ -43,13 +43,13 @@ export function PinnedStrip({ notes, onOpenNote, onUnpinNote }: PinnedStripProps
           >
             <TouchableRipple
               style={styles.cardTap}
-              onPress={() => onOpenNote(note)}
-              onLongPress={() => onUnpinNote(note)}
+              onPress={() => onOpenFolder(folder)}
+              onLongPress={() => onUnpinFolder(folder)}
               borderless
             >
               <View style={styles.cardInner}>
                 <Icon
-                  source="pin"
+                  source="folder"
                   size={15}
                   color={theme.colors.onSecondaryContainer}
                 />
@@ -61,8 +61,13 @@ export function PinnedStrip({ notes, onOpenNote, onUnpinNote }: PinnedStripProps
                     { color: theme.colors.onSecondaryContainer },
                   ]}
                 >
-                  {note.title}
+                  {folder.name}
                 </Text>
+                <Icon
+                  source="pin"
+                  size={13}
+                  color={theme.colors.onSecondaryContainer}
+                />
               </View>
             </TouchableRipple>
           </Surface>
@@ -89,7 +94,7 @@ const styles = StyleSheet.create({
   },
   card: {
     borderRadius: radius.md,
-    maxWidth: 190,
+    maxWidth: 200,
   },
   cardTap: {
     borderRadius: radius.md,

@@ -32,11 +32,13 @@ interface VaultDrawerProps {
   selectedTag: string | null;
   totalNotesCount: number;
   trashedCount: number;
+  pinnedFolders: FolderRow[];
   folderTree: FolderTreeNode[];
   tags: TagCount[];
   onClose: () => void;
   onSelectLocation: (location: ExplorerLocation) => void;
   onSelectTag: (tag: string | null) => void;
+  onTogglePinFolder: (folder: FolderRow) => void;
   onCreateFolder: (parentId: string | null) => void;
   onRenameFolder: (folder: FolderRow) => void;
   onMoveFolder: (folder: FolderRow) => void;
@@ -52,6 +54,7 @@ interface FolderNodeItemProps {
   expandedIds: Set<string>;
   onToggleExpand: (id: string) => void;
   onSelectFolder: (id: string) => void;
+  onTogglePinFolder: (folder: FolderRow) => void;
   onCreateSubfolder: (parentId: string) => void;
   onRenameFolder: (folder: FolderRow) => void;
   onMoveFolder: (folder: FolderRow) => void;
@@ -65,6 +68,7 @@ function FolderNodeItem({
   expandedIds,
   onToggleExpand,
   onSelectFolder,
+  onTogglePinFolder,
   onCreateSubfolder,
   onRenameFolder,
   onMoveFolder,
@@ -127,6 +131,15 @@ function FolderNodeItem({
             >
               {node.folder.name}
             </Text>
+            {node.folder.pinned ? (
+              <Icon
+                source="pin"
+                size={14}
+                color={
+                  isSelected ? theme.colors.onSecondaryContainer : theme.colors.primary
+                }
+              />
+            ) : null}
           </View>
         </TouchableRipple>
 
@@ -142,6 +155,14 @@ function FolderNodeItem({
             />
           }
         >
+          <Menu.Item
+            leadingIcon={node.folder.pinned ? 'pin-off-outline' : 'pin-outline'}
+            title={node.folder.pinned ? 'Unpin folder' : 'Pin folder'}
+            onPress={() => {
+              setMenuVisible(false);
+              onTogglePinFolder(node.folder);
+            }}
+          />
           <Menu.Item
             leadingIcon="folder-plus-outline"
             title="New Subfolder"
@@ -188,6 +209,7 @@ function FolderNodeItem({
               expandedIds={expandedIds}
               onToggleExpand={onToggleExpand}
               onSelectFolder={onSelectFolder}
+              onTogglePinFolder={onTogglePinFolder}
               onCreateSubfolder={onCreateSubfolder}
               onRenameFolder={onRenameFolder}
               onMoveFolder={onMoveFolder}
@@ -205,11 +227,13 @@ export function VaultDrawer({
   selectedTag,
   totalNotesCount,
   trashedCount,
+  pinnedFolders,
   folderTree,
   tags,
   onClose,
   onSelectLocation,
   onSelectTag,
+  onTogglePinFolder,
   onCreateFolder,
   onRenameFolder,
   onMoveFolder,
@@ -223,6 +247,9 @@ export function VaultDrawer({
   const drawerWidth = Math.min(320, Math.round(windowWidth * 0.84));
 
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [pinnedSectionOpen, setPinnedSectionOpen] = useState(true);
+  const [foldersSectionOpen, setFoldersSectionOpen] = useState(true);
+  const [tagsSectionOpen, setTagsSectionOpen] = useState(true);
   const [slideAnim] = useState(() => new Animated.Value(-drawerWidth));
   const [backdropAnim] = useState(() => new Animated.Value(0));
 
@@ -354,6 +381,41 @@ export function VaultDrawer({
               <TouchableRipple
                 style={[
                   styles.navPill,
+                  selectedLocation === null &&
+                    selectedTag === null && {
+                      backgroundColor: theme.colors.secondaryContainer,
+                    },
+                ]}
+                onPress={() => handleSelectLocation(null)}
+                borderless
+              >
+                <View style={styles.navPillInner}>
+                  <Icon
+                    source="folder-home-outline"
+                    size={20}
+                    color={
+                      selectedLocation === null && selectedTag === null
+                        ? theme.colors.onSecondaryContainer
+                        : theme.colors.onSurfaceVariant
+                    }
+                  />
+                  <Text
+                    variant="labelLarge"
+                    style={{
+                      color:
+                        selectedLocation === null && selectedTag === null
+                          ? theme.colors.onSecondaryContainer
+                          : theme.colors.onSurface,
+                    }}
+                  >
+                    All Folders
+                  </Text>
+                </View>
+              </TouchableRipple>
+
+              <TouchableRipple
+                style={[
+                  styles.navPill,
                   selectedLocation === 'all' &&
                     selectedTag === null && {
                       backgroundColor: theme.colors.secondaryContainer,
@@ -386,143 +448,224 @@ export function VaultDrawer({
                 </View>
               </TouchableRipple>
 
-              <TouchableRipple
-                style={[
-                  styles.navPill,
-                  selectedLocation === null &&
-                    selectedTag === null && {
-                      backgroundColor: theme.colors.secondaryContainer,
-                    },
-                ]}
-                onPress={() => handleSelectLocation(null)}
-                borderless
-              >
-                <View style={styles.navPillInner}>
-                  <Icon
-                    source="home-outline"
-                    size={20}
-                    color={
-                      selectedLocation === null && selectedTag === null
-                        ? theme.colors.onSecondaryContainer
-                        : theme.colors.onSurfaceVariant
-                    }
-                  />
-                  <Text
-                    variant="labelLarge"
-                    style={{
-                      color:
-                        selectedLocation === null && selectedTag === null
-                          ? theme.colors.onSecondaryContainer
-                          : theme.colors.onSurface,
-                    }}
+              {pinnedFolders.length > 0 ? (
+                <>
+                  <Divider style={styles.divider} />
+                  <TouchableRipple
+                    style={styles.sectionToggle}
+                    onPress={() => setPinnedSectionOpen((prev) => !prev)}
+                    borderless
                   >
-                    Root Notes
-                  </Text>
-                </View>
-              </TouchableRipple>
+                    <View style={styles.sectionHeader}>
+                      <View style={styles.sectionTitleRow}>
+                        <Icon
+                          source={pinnedSectionOpen ? 'chevron-down' : 'chevron-right'}
+                          size={18}
+                          color={theme.colors.onSurfaceVariant}
+                        />
+                        <Text
+                          variant="labelMedium"
+                          style={{ color: theme.colors.onSurfaceVariant, fontWeight: '600' }}
+                        >
+                          {`PINNED (${pinnedFolders.length})`}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableRipple>
+                  {pinnedSectionOpen
+                    ? pinnedFolders.map((folder) => {
+                        const isPinnedSelected =
+                          selectedTag === null && selectedLocation === folder.id;
+                        return (
+                          <View
+                            key={`pinned-${folder.id}`}
+                            style={[
+                              styles.drawerItemRow,
+                              {
+                                paddingLeft: spacing.md,
+                                backgroundColor: isPinnedSelected
+                                  ? theme.colors.secondaryContainer
+                                  : 'transparent',
+                              },
+                            ]}
+                          >
+                            <TouchableRipple
+                              style={styles.folderTapArea}
+                              onPress={() => handleSelectLocation(folder.id)}
+                              borderless
+                            >
+                              <View style={styles.folderLabelRow}>
+                                <Icon
+                                  source="folder"
+                                  size={20}
+                                  color={
+                                    isPinnedSelected
+                                      ? theme.colors.onSecondaryContainer
+                                      : theme.colors.primary
+                                  }
+                                />
+                                <Text
+                                  variant="labelLarge"
+                                  numberOfLines={1}
+                                  style={[
+                                    styles.folderName,
+                                    {
+                                      color: isPinnedSelected
+                                        ? theme.colors.onSecondaryContainer
+                                        : theme.colors.onSurface,
+                                    },
+                                  ]}
+                                >
+                                  {folder.name}
+                                </Text>
+                              </View>
+                            </TouchableRipple>
+                            <IconButton
+                              icon="pin-off-outline"
+                              size={18}
+                              onPress={() => onTogglePinFolder(folder)}
+                              accessibilityLabel={`Unpin ${folder.name}`}
+                            />
+                          </View>
+                        );
+                      })
+                    : null}
+                </>
+              ) : null}
 
               <Divider style={styles.divider} />
 
               <View style={styles.sectionHeader}>
-                <Text
-                  variant="labelMedium"
-                  style={{ color: theme.colors.onSurfaceVariant, fontWeight: '600' }}
+                <TouchableRipple
+                  style={styles.sectionToggleFlex}
+                  onPress={() => setFoldersSectionOpen((prev) => !prev)}
+                  borderless
                 >
-                  FOLDERS
-                </Text>
-                <IconButton
-                  icon="folder-plus-outline"
-                  size={18}
-                  onPress={() => onCreateFolder(null)}
-                  accessibilityLabel="New root folder"
-                />
-              </View>
-
-              {folderTree.length === 0 ? (
-                <Text
-                  variant="bodySmall"
-                  style={[styles.emptyFoldersText, { color: theme.colors.onSurfaceVariant }]}
-                >
-                  No folders yet
-                </Text>
-              ) : (
-                folderTree.map((node) => (
-                  <FolderNodeItem
-                    key={node.folder.id}
-                    node={node}
-                    depth={0}
-                    selectedLocation={selectedTag === null ? selectedLocation : '__none__'}
-                    expandedIds={expandedIds}
-                    onToggleExpand={toggleExpand}
-                    onSelectFolder={(id) => handleSelectLocation(id)}
-                    onCreateSubfolder={(parentId) => {
-                      setExpandedIds((prev) => new Set(prev).add(parentId));
-                      onCreateFolder(parentId);
-                    }}
-                    onRenameFolder={onRenameFolder}
-                    onMoveFolder={onMoveFolder}
-                    onDeleteFolder={onDeleteFolder}
-                  />
-                ))
-              )}
-
-              {tags.length > 0 ? (
-                <>
-                  <Divider style={styles.divider} />
-                  <View style={styles.sectionHeader}>
+                  <View style={styles.sectionTitleRow}>
+                    <Icon
+                      source={foldersSectionOpen ? 'chevron-down' : 'chevron-right'}
+                      size={18}
+                      color={theme.colors.onSurfaceVariant}
+                    />
                     <Text
                       variant="labelMedium"
                       style={{ color: theme.colors.onSurfaceVariant, fontWeight: '600' }}
                     >
-                      TAGS
+                      {`FOLDERS (${folderTree.length})`}
                     </Text>
                   </View>
-                  {tags.map((item) => {
-                    const isTagSelected = selectedTag === item.name;
-                    return (
-                      <TouchableRipple
-                        key={item.name}
-                        style={[
-                          styles.navPill,
-                          isTagSelected && {
-                            backgroundColor: theme.colors.secondaryContainer,
-                          },
-                        ]}
-                        onPress={() => handleSelectTag(item.name)}
-                        borderless
-                      >
-                        <View style={styles.tagRow}>
-                          <View style={styles.navPillInner}>
-                            <Icon
-                              source="pound"
-                              size={18}
-                              color={
-                                isTagSelected
-                                  ? theme.colors.onSecondaryContainer
-                                  : theme.colors.onSurfaceVariant
-                              }
-                            />
-                            <Text
-                              variant="labelLarge"
-                              style={{
-                                color: isTagSelected
-                                  ? theme.colors.onSecondaryContainer
-                                  : theme.colors.onSurface,
-                              }}
-                            >
-                              {item.name}
-                            </Text>
-                          </View>
-                          <Text
-                            variant="labelSmall"
-                            style={{ color: theme.colors.onSurfaceVariant }}
+                </TouchableRipple>
+                <IconButton
+                  icon="folder-plus-outline"
+                  size={18}
+                  onPress={() => onCreateFolder(null)}
+                  accessibilityLabel="New folder"
+                />
+              </View>
+
+              {foldersSectionOpen ? (
+                folderTree.length === 0 ? (
+                  <Text
+                    variant="bodySmall"
+                    style={[styles.emptyFoldersText, { color: theme.colors.onSurfaceVariant }]}
+                  >
+                    No folders yet
+                  </Text>
+                ) : (
+                  folderTree.map((node) => (
+                    <FolderNodeItem
+                      key={node.folder.id}
+                      node={node}
+                      depth={0}
+                      selectedLocation={selectedTag === null ? selectedLocation : '__none__'}
+                      expandedIds={expandedIds}
+                      onToggleExpand={toggleExpand}
+                      onSelectFolder={(id) => handleSelectLocation(id)}
+                      onTogglePinFolder={onTogglePinFolder}
+                      onCreateSubfolder={(parentId) => {
+                        setExpandedIds((prev) => new Set(prev).add(parentId));
+                        onCreateFolder(parentId);
+                      }}
+                      onRenameFolder={onRenameFolder}
+                      onMoveFolder={onMoveFolder}
+                      onDeleteFolder={onDeleteFolder}
+                    />
+                  ))
+                )
+              ) : null}
+
+              {tags.length > 0 ? (
+                <>
+                  <Divider style={styles.divider} />
+                  <TouchableRipple
+                    style={styles.sectionToggle}
+                    onPress={() => setTagsSectionOpen((prev) => !prev)}
+                    borderless
+                  >
+                    <View style={styles.sectionHeader}>
+                      <View style={styles.sectionTitleRow}>
+                        <Icon
+                          source={tagsSectionOpen ? 'chevron-down' : 'chevron-right'}
+                          size={18}
+                          color={theme.colors.onSurfaceVariant}
+                        />
+                        <Text
+                          variant="labelMedium"
+                          style={{ color: theme.colors.onSurfaceVariant, fontWeight: '600' }}
+                        >
+                          {`TAGS (${tags.length})`}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableRipple>
+                  {tagsSectionOpen
+                    ? tags.map((item) => {
+                        const isTagSelected = selectedTag === item.name;
+                        return (
+                          <TouchableRipple
+                            key={item.name}
+                            style={[
+                              styles.navPill,
+                              isTagSelected && {
+                                backgroundColor: theme.colors.secondaryContainer,
+                              },
+                            ]}
+                            onPress={() => handleSelectTag(item.name)}
+                            borderless
                           >
-                            {item.count}
-                          </Text>
-                        </View>
-                      </TouchableRipple>
-                    );
-                  })}
+                            <View style={styles.tagRow}>
+                              <View style={styles.navPillInner}>
+                                <Icon
+                                  source="pound"
+                                  size={18}
+                                  color={
+                                    isTagSelected
+                                      ? theme.colors.onSecondaryContainer
+                                      : theme.colors.onSurfaceVariant
+                                  }
+                                />
+                                <Text
+                                  variant="labelLarge"
+                                  style={{
+                                    color: isTagSelected
+                                      ? theme.colors.onSecondaryContainer
+                                      : theme.colors.onSurface,
+                                  }}
+                                >
+                                  {item.name}
+                                </Text>
+                              </View>
+                              <Text
+                                variant="labelSmall"
+                                style={{ color: theme.colors.onSurfaceVariant }}
+                              >
+                                {item.count}
+                              </Text>
+                            </View>
+                          </TouchableRipple>
+                        );
+                      })
+                    : null}
                 </>
               ) : null}
             </ScrollView>
@@ -620,8 +763,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingLeft: spacing.md,
+    paddingLeft: spacing.sm,
     minHeight: 36,
+  },
+  sectionToggle: {
+    borderRadius: radius.md,
+  },
+  sectionToggleFlex: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: 6,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   emptyFoldersText: {
     paddingHorizontal: spacing.md,

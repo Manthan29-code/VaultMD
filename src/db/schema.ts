@@ -15,6 +15,7 @@ export const folders = sqliteTable('folders', {
     onDelete: 'cascade',
   }),
   name: text('name').notNull(),
+  pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

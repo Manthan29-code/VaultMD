@@ -8,8 +8,8 @@ import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
 import { TextInputDialog } from '@/components/common/text-input-dialog';
 import { EmptyState } from '@/components/explorer/empty-state';
+import { FolderListItem } from '@/components/explorer/folder-list-item';
 import { NoteListItem } from '@/components/explorer/note-list-item';
-import { PinnedStrip } from '@/components/explorer/pinned-strip';
 import { VaultDrawer, type ExplorerLocation } from '@/components/explorer/vault-drawer';
 import type { FolderRow, NoteRow } from '@/db/schema';
 import type { TagCount } from '@/repositories';
@@ -22,18 +22,26 @@ import {
 } from '@/services';
 import { spacing } from '@/theme';
 
+type ExplorerFilter = 'all' | 'folders' | 'files';
+
+type ExplorerListEntry =
+  | { kind: 'folder'; folder: FolderRow }
+  | { kind: 'note'; note: NoteRow };
+
 export function VaultExplorerScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
 
-  const [selectedLocation, setSelectedLocation] = useState<ExplorerLocation>('all');
+  // `null` = Root / "All Folders" (shows root folders + root .md files together)
+  const [selectedLocation, setSelectedLocation] = useState<ExplorerLocation>(null);
+  const [filter, setFilter] = useState<ExplorerFilter>('all');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
 
   const [allNotes, setAllNotes] = useState<NoteRow[]>([]);
-  const [pinnedNotes, setPinnedNotes] = useState<NoteRow[]>([]);
+  const [pinnedFolders, setPinnedFolders] = useState<FolderRow[]>([]);
   const [trashedCount, setTrashedCount] = useState(0);
   const [folders, setFolders] = useState<FolderRow[]>([]);
   const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
@@ -55,7 +63,7 @@ export function VaultExplorerScreen() {
 
   const refreshVault = useCallback(() => {
     setAllNotes(notesService.listActive());
-    setPinnedNotes(notesService.listPinned());
+    setPinnedFolders(foldersService.listPinned());
     setTrashedCount(notesService.listTrashed().length);
     setFolders(foldersService.listAll());
     setFolderTree(foldersService.getTree());
@@ -74,10 +82,43 @@ export function VaultExplorerScreen() {
     return unsubscribe;
   }, [refreshVault]);
 
-  const folderNameById = useMemo(
-    () => new Map(folders.map((f) => [f.id, f.name])),
+  const folderById = useMemo(
+    () => new Map(folders.map((f) => [f.id, f])),
     [folders],
   );
+
+  const subfolderCountById = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of folders) {
+      if (f.parentId) {
+        counts.set(f.parentId, (counts.get(f.parentId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [folders]);
+
+  const noteCountByFolderId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of allNotes) {
+      if (n.folderId) {
+        counts.set(n.folderId, (counts.get(n.folderId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [allNotes]);
+
+  const currentFolder =
+    selectedLocation !== null && selectedLocation !== 'all'
+      ? folderById.get(selectedLocation) ?? null
+      : null;
+
+  const visibleFolders = useMemo(() => {
+    if (selectedTag !== null || selectedLocation === 'all') {
+      return [];
+    }
+    const parentTarget = selectedLocation === null ? null : selectedLocation;
+    return folders.filter((f) => (f.parentId ?? null) === parentTarget);
+  }, [folders, selectedLocation, selectedTag]);
 
   const visibleNotes = useMemo(() => {
     let base = allNotes;
@@ -91,28 +132,42 @@ export function VaultExplorerScreen() {
     return base;
   }, [allNotes, selectedLocation, selectedTag, noteTagMap]);
 
+  const explorerEntries = useMemo<ExplorerListEntry[]>(() => {
+    const items: ExplorerListEntry[] = [];
+    if (filter === 'all' || filter === 'folders') {
+      for (const folder of visibleFolders) {
+        items.push({ kind: 'folder', folder });
+      }
+    }
+    if (filter === 'all' || filter === 'files') {
+      for (const note of visibleNotes) {
+        items.push({ kind: 'note', note });
+      }
+    }
+    return items;
+  }, [filter, visibleFolders, visibleNotes]);
+
   const activeFolderIdForCreate =
     selectedLocation === 'all' || selectedLocation === null ? null : selectedLocation;
 
   const headerTitle = useMemo(() => {
     if (selectedTag !== null) return `#${selectedTag}`;
     if (selectedLocation === 'all') return 'All Notes';
-    if (selectedLocation === null) return 'Root Notes';
-    return folderNameById.get(selectedLocation) ?? 'Folder';
-  }, [selectedLocation, selectedTag, folderNameById]);
+    if (selectedLocation === null) return 'All Folders';
+    return folderById.get(selectedLocation)?.name ?? 'Folder';
+  }, [selectedLocation, selectedTag, folderById]);
 
   const headerSubtitle = useMemo(() => {
     if (selectedTag !== null || selectedLocation === 'all' || selectedLocation === null) {
       return undefined;
     }
-    const byId = new Map(folders.map((f) => [f.id, f]));
     const chain: string[] = [];
     const visited = new Set<string>();
     let current: string | null = selectedLocation;
 
     while (current && !visited.has(current)) {
       visited.add(current);
-      const folder = byId.get(current);
+      const folder = folderById.get(current);
       if (!folder) break;
       chain.unshift(folder.name);
       current = folder.parentId;
@@ -120,7 +175,7 @@ export function VaultExplorerScreen() {
 
     if (chain.length <= 1) return undefined;
     return chain.slice(0, -1).join(' / ');
-  }, [selectedLocation, selectedTag, folders]);
+  }, [selectedLocation, selectedTag, folderById]);
 
   const handleCreateNote = useCallback(async () => {
     try {
@@ -153,8 +208,8 @@ export function VaultExplorerScreen() {
     router.push(`/note/${note.id}`);
   }, []);
 
-  const togglePin = useCallback((note: NoteRow) => {
-    notesService.setPinned(note.id, !note.pinned);
+  const handleTogglePinFolder = useCallback((folder: FolderRow) => {
+    foldersService.setPinned(folder.id, !folder.pinned);
   }, []);
 
   const handleTrashNote = useCallback(async (note: NoteRow) => {
@@ -162,14 +217,23 @@ export function VaultExplorerScreen() {
     setSnackbarMessage(`Moved "${note.title}" to Trash.`);
   }, []);
 
+  const showFilterChips = selectedTag === null && selectedLocation !== 'all';
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
-        <Appbar.Action
-          icon="menu"
-          onPress={() => setDrawerOpen(true)}
-          accessibilityLabel="Open navigation drawer"
-        />
+        {currentFolder ? (
+          <Appbar.BackAction
+            onPress={() => setSelectedLocation(currentFolder.parentId ?? null)}
+            accessibilityLabel="Back to parent folder"
+          />
+        ) : (
+          <Appbar.Action
+            icon="menu"
+            onPress={() => setDrawerOpen(true)}
+            accessibilityLabel="Open navigation drawer"
+          />
+        )}
         <Appbar.Content title={headerTitle} subtitle={headerSubtitle} />
         <Appbar.Action
           icon="magnify"
@@ -195,15 +259,37 @@ export function VaultExplorerScreen() {
         </View>
       ) : null}
 
-      <PinnedStrip
-        notes={pinnedNotes}
-        onOpenNote={openNote}
-        onUnpinNote={(note) => notesService.setPinned(note.id, false)}
-      />
+      {showFilterChips ? (
+        <View style={styles.filterRow}>
+          <Chip
+            compact
+            selected={filter === 'all'}
+            onPress={() => setFilter('all')}
+          >
+            All
+          </Chip>
+          <Chip
+            compact
+            icon="folder-outline"
+            selected={filter === 'folders'}
+            onPress={() => setFilter('folders')}
+          >
+            {`Folders (${visibleFolders.length})`}
+          </Chip>
+          <Chip
+            compact
+            icon="file-document-outline"
+            selected={filter === 'files'}
+            onPress={() => setFilter('files')}
+          >
+            {`Files (${visibleNotes.length})`}
+          </Chip>
+        </View>
+      ) : null}
 
-      {visibleNotes.length === 0 ? (
+      {explorerEntries.length === 0 ? (
         <EmptyState
-          isVaultEmpty={allNotes.length === 0}
+          isVaultEmpty={allNotes.length === 0 && folders.length === 0}
           folderName={
             selectedTag !== null
               ? `#${selectedTag}`
@@ -217,29 +303,47 @@ export function VaultExplorerScreen() {
       ) : (
         <View style={styles.listWrapper}>
           <FlashList
-            data={visibleNotes}
-            keyExtractor={(item) => item.id}
+            data={explorerEntries}
+            keyExtractor={(item) =>
+              item.kind === 'folder' ? `folder:${item.folder.id}` : `note:${item.note.id}`
+            }
             contentContainerStyle={{
               paddingTop: 4,
               paddingBottom: insets.bottom + 96,
             }}
-            renderItem={({ item }) => (
-              <NoteListItem
-                note={item}
-                folderName={
-                  (selectedLocation === 'all' || selectedTag !== null) && item.folderId
-                    ? folderNameById.get(item.folderId)
-                    : undefined
-                }
-                tags={noteTagMap.get(item.id)}
-                onPress={openNote}
-                onPressTag={(tag) => setSelectedTag((prev) => (prev === tag ? null : tag))}
-                onTogglePin={togglePin}
-                onRename={setRenamingNote}
-                onMove={setMovingNote}
-                onDelete={(target) => void handleTrashNote(target)}
-              />
-            )}
+            renderItem={({ item }) =>
+              item.kind === 'folder' ? (
+                <FolderListItem
+                  folder={item.folder}
+                  subfolderCount={subfolderCountById.get(item.folder.id) ?? 0}
+                  noteCount={noteCountByFolderId.get(item.folder.id) ?? 0}
+                  onPress={(folder) => {
+                    setSelectedTag(null);
+                    setSelectedLocation(folder.id);
+                  }}
+                  onTogglePin={handleTogglePinFolder}
+                  onCreateSubfolder={(parentId) => setCreateFolderParentId(parentId)}
+                  onRename={setRenamingFolder}
+                  onMove={setMovingFolder}
+                  onDelete={setDeletingFolder}
+                />
+              ) : (
+                <NoteListItem
+                  note={item.note}
+                  folderName={
+                    (selectedLocation === 'all' || selectedTag !== null) && item.note.folderId
+                      ? folderById.get(item.note.folderId)?.name
+                      : undefined
+                  }
+                  tags={noteTagMap.get(item.note.id)}
+                  onPress={openNote}
+                  onPressTag={(tag) => setSelectedTag((prev) => (prev === tag ? null : tag))}
+                  onRename={setRenamingNote}
+                  onMove={setMovingNote}
+                  onDelete={(target) => void handleTrashNote(target)}
+                />
+              )
+            }
           />
         </View>
       )}
@@ -250,11 +354,13 @@ export function VaultExplorerScreen() {
         selectedTag={selectedTag}
         totalNotesCount={allNotes.length}
         trashedCount={trashedCount}
+        pinnedFolders={pinnedFolders}
         folderTree={folderTree}
         tags={allTags}
         onClose={() => setDrawerOpen(false)}
         onSelectLocation={setSelectedLocation}
         onSelectTag={setSelectedTag}
+        onTogglePinFolder={handleTogglePinFolder}
         onCreateFolder={(parentId) => setCreateFolderParentId(parentId)}
         onRenameFolder={setRenamingFolder}
         onMoveFolder={setMovingFolder}
@@ -301,9 +407,8 @@ export function VaultExplorerScreen() {
         confirmLabel="Create"
         onDismiss={() => setCreateFolderParentId(undefined)}
         onConfirm={(name) => {
-          const created = foldersService.createFolder(name, createFolderParentId ?? null);
+          foldersService.createFolder(name, createFolderParentId ?? null);
           setSelectedTag(null);
-          setSelectedLocation(created.id);
         }}
       />
 
@@ -348,7 +453,7 @@ export function VaultExplorerScreen() {
         onConfirm={() => {
           if (!deletingFolder) return;
           if (selectedLocation === deletingFolder.id) {
-            setSelectedLocation('all');
+            setSelectedLocation(deletingFolder.parentId ?? null);
           }
           foldersService.deleteFolder(deletingFolder.id);
           setSnackbarMessage('Folder deleted and its notes moved to Trash.');
@@ -404,5 +509,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.xs,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.xs,
   },
 });

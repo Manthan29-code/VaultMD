@@ -97,6 +97,15 @@ export const foldersService = {
     return foldersRepo.listAll();
   },
 
+  listPinned(): FolderRow[] {
+    return foldersRepo.listPinned();
+  },
+
+  setPinned(id: string, pinned: boolean): void {
+    foldersRepo.setPinned(id, pinned, Date.now());
+    notifyVaultChanged();
+  },
+
   getTree(): FolderTreeNode[] {
     return buildTree(foldersRepo.listAll());
   },

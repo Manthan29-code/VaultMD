@@ -1,6 +1,8 @@
+import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { PREVIEW_PRINT_CSS } from '@/generated/preview-html';
+import { sanitizeZipSegment } from '@/markdown/zip-paths';
 
 function escapeHtml(text: string): string {
   return text
@@ -76,15 +78,41 @@ export const pdfService = {
     const html = buildPrintableHtml(title, bodyHtml);
     const { uri } = await Print.printToFileAsync({ html });
 
-    const canShare = await Sharing.isAvailableAsync();
-    if (canShare) {
-      await Sharing.shareAsync(uri, {
-        mimeType: 'application/pdf',
-        UTI: 'com.adobe.pdf',
-        dialogTitle: `Export ${title}.pdf`,
-      });
+    // Copy to Paths.cache with a clean filename so ExpoSharing's FileProvider can always read it
+    const safeStem = sanitizeZipSegment(title, 'note');
+    const targetFile = new File(Paths.cache, `${safeStem}.pdf`);
+    if (targetFile.exists) {
+      targetFile.delete();
     }
 
-    return uri;
+    let shareUri = uri;
+    try {
+      const printedFile = new File(uri);
+      await printedFile.copy(targetFile, { overwrite: true });
+      shareUri = targetFile.uri;
+    } catch {
+      // Fallback to original uri if copy is unsupported on web/platform
+      shareUri = uri;
+    }
+
+    const canShare = await Sharing.isAvailableAsync();
+    if (canShare) {
+      try {
+        await Sharing.shareAsync(shareUri, {
+          mimeType: 'application/pdf',
+          UTI: 'com.adobe.pdf',
+          dialogTitle: `Export ${safeStem}.pdf`,
+        });
+        return shareUri;
+      } catch {
+        // In Expo Go on Android, expo-print's temp URI sits outside the scoped ExperienceData cache,
+        // so FilePermissionModule rejects shareAsync. Fall back to the system Print / Save-as-PDF dialog.
+        await Print.printAsync({ html });
+        return shareUri;
+      }
+    }
+
+    await Print.printAsync({ html });
+    return shareUri;
   },
 };

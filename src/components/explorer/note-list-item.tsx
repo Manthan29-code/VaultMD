@@ -19,7 +19,6 @@ interface NoteListItemProps {
   tags?: string[];
   onPress: (note: NoteRow) => void;
   onPressTag?: (tag: string) => void;
-  onTogglePin: (note: NoteRow) => void;
   onRename: (note: NoteRow) => void;
   onMove: (note: NoteRow) => void;
   onDelete: (note: NoteRow) => void;
@@ -43,7 +42,6 @@ export function NoteListItem({
   tags,
   onPress,
   onPressTag,
-  onTogglePin,
   onRename,
   onMove,
   onDelete,
@@ -71,9 +69,6 @@ export function NoteListItem({
         <View style={styles.row}>
           <View style={styles.main}>
             <View style={styles.titleRow}>
-              {note.pinned ? (
-                <Icon source="pin" size={16} color={theme.colors.primary} />
-              ) : null}
               {note.missingFile ? (
                 <Icon source="alert-circle-outline" size={16} color={theme.colors.error} />
               ) : null}
@@ -154,14 +149,6 @@ export function NoteListItem({
               />
             }
           >
-            <Menu.Item
-              leadingIcon={note.pinned ? 'pin-off-outline' : 'pin-outline'}
-              title={note.pinned ? 'Unpin' : 'Pin'}
-              onPress={() => {
-                setMenuVisible(false);
-                onTogglePin(note);
-              }}
-            />
             <Menu.Item
               leadingIcon="pencil-outline"
               title="Rename"
