@@ -186,7 +186,7 @@ md.core.ruler.after('inline', 'task_lists', (state) => {
         firstChild.content = firstChild.content.slice(match[0].length);
       }
       const checkboxToken = new state.Token('html_inline', '', 0);
-      checkboxToken.content = `<input type="checkbox" class="task-checkbox" data-line="${sourceLine}"${checked ? ' checked' : ''} /> `;
+      checkboxToken.content = `<button type="button" class="task-checkbox${checked ? ' is-checked' : ''}" role="checkbox" aria-checked="${checked ? 'true' : 'false'}" aria-label="Toggle task" data-line="${sourceLine}"></button>`;
       inlineToken.children.unshift(checkboxToken);
     }
 
@@ -310,10 +310,13 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 
 const SANITIZE_CONFIG = {
   USE_PROFILES: { html: true, svg: true, svgFilters: true },
-  ADD_TAGS: ['input', 'details', 'summary'],
+  ADD_TAGS: ['button', 'input', 'details', 'summary'],
   ADD_ATTR: [
     'type',
     'checked',
+    'role',
+    'aria-checked',
+    'aria-label',
     'data-line',
     'data-source-line',
     'data-diagram-index',
@@ -598,16 +601,21 @@ rootEl.addEventListener('click', (event) => {
   const target = event.target as HTMLElement | null;
   if (!target) return;
 
-  if (target instanceof HTMLInputElement && target.classList.contains('task-checkbox')) {
-    const lineAttr = target.getAttribute('data-line');
+  const checkboxBtn = target.closest('.task-checkbox') as HTMLElement | null;
+  if (checkboxBtn) {
+    const lineAttr = checkboxBtn.getAttribute('data-line');
     const line = lineAttr ? Number.parseInt(lineAttr, 10) : NaN;
+    const currentlyChecked = checkboxBtn.getAttribute('aria-checked') === 'true';
+    const nextChecked = !currentlyChecked;
+    checkboxBtn.setAttribute('aria-checked', nextChecked ? 'true' : 'false');
+    checkboxBtn.classList.toggle('is-checked', nextChecked);
     if (Number.isFinite(line) && line > 0) {
       postToApp({
         type: 'toggleTask',
         noteId: currentNoteId,
         revision: currentRevision,
         line,
-        checked: target.checked,
+        checked: nextChecked,
       });
     }
     return;

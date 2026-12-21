@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { AppToWebViewMessage, WebViewToAppMessage } from '@/bridge';
 import { isAllowedWebViewUrl, useVaultWebView } from '@/components/common/use-vault-webview';
+import { WebViewRevealContainer } from '@/components/common/webview-loading-skeleton';
 import { EDITOR_HTML } from '@/generated/editor-html';
 import { useAppTheme } from '@/theme';
 
@@ -57,7 +58,7 @@ export const MarkdownEditorWebView = forwardRef<MarkdownEditorHandle, MarkdownEd
       [onContentChange, onFindResults, onWikilinkSuggest, onError],
     );
 
-    const { webViewRef, html, postToWebView, handleMessage } = useVaultWebView({
+    const { webViewRef, html, isReady, postToWebView, handleMessage } = useVaultWebView({
       htmlTemplate: EDITOR_HTML,
       noteId,
       content,
@@ -105,21 +106,23 @@ export const MarkdownEditorWebView = forwardRef<MarkdownEditorHandle, MarkdownEd
 
     return (
       <View style={[styles.container, { backgroundColor: paperTheme.colors.background }]}>
-        <WebView<object>
-          ref={webViewRef}
-          source={{ html }}
-          originWhitelist={['about:blank', 'data:*']}
-          onShouldStartLoadWithRequest={(request) => isAllowedWebViewUrl(request.url)}
-          onMessage={handleMessage}
-          javaScriptEnabled
-          domStorageEnabled={false}
-          allowFileAccess={false}
-          allowFileAccessFromFileURLs={false}
-          allowUniversalAccessFromFileURLs={false}
-          mixedContentMode="never"
-          keyboardDisplayRequiresUserAction={false}
-          style={[styles.webview, { backgroundColor: paperTheme.colors.background }]}
-        />
+        <WebViewRevealContainer ready={isReady}>
+          <WebView<object>
+            ref={webViewRef}
+            source={{ html }}
+            originWhitelist={['about:blank', 'data:*']}
+            onShouldStartLoadWithRequest={(request) => isAllowedWebViewUrl(request.url)}
+            onMessage={handleMessage}
+            javaScriptEnabled
+            domStorageEnabled={false}
+            allowFileAccess={false}
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            mixedContentMode="never"
+            keyboardDisplayRequiresUserAction={false}
+            style={[styles.webview, { backgroundColor: paperTheme.colors.background }]}
+          />
+        </WebViewRevealContainer>
       </View>
     );
   },

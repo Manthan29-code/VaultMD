@@ -534,11 +534,13 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
               icon="undo"
               onPress={() => editorRef.current?.undo()}
               accessibilityLabel="Undo"
+              style={styles.compactHeaderAction}
             />
             <Appbar.Action
               icon="redo"
               onPress={() => editorRef.current?.redo()}
               accessibilityLabel="Redo"
+              style={styles.compactHeaderAction}
             />
             <Appbar.Action
               icon="magnify"
@@ -552,6 +554,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
                 });
               }}
               accessibilityLabel="Find and replace"
+              style={styles.compactHeaderAction}
             />
           </>
         ) : null}
@@ -573,6 +576,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
               icon="dots-vertical"
               onPress={() => setMenuVisible(true)}
               accessibilityLabel="Note options"
+              style={mode === 'edit' ? styles.editMenuAction : undefined}
             />
           }
         >
@@ -1013,6 +1017,15 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     marginRight: spacing.xs,
+  },
+  compactHeaderAction: {
+    width: 34,
+    marginHorizontal: 0,
+  },
+  editMenuAction: {
+    marginRight: spacing.xs,
+    marginLeft: 0,
+    width: 36,
   },
   retryBtn: {
     marginTop: spacing.sm,

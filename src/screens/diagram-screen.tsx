@@ -10,6 +10,7 @@ import {
   parseWebViewMessage,
 } from '@/bridge';
 import { isAllowedWebViewUrl } from '@/components/common/use-vault-webview';
+import { WebViewRevealContainer } from '@/components/common/webview-loading-skeleton';
 import { DIAGRAM_HTML } from '@/generated/diagram-html';
 import { diagramExportService, diagramSession } from '@/services';
 import { spacing, useAppTheme } from '@/theme';
@@ -163,20 +164,22 @@ export function DiagramScreen() {
         </Menu>
       </Appbar.Header>
 
-      <WebView<object>
-        ref={webViewRef}
-        source={{ html }}
-        originWhitelist={['about:blank', 'data:*']}
-        onShouldStartLoadWithRequest={(request) => isAllowedWebViewUrl(request.url)}
-        onMessage={(e) => void handleMessage(e)}
-        javaScriptEnabled
-        domStorageEnabled={false}
-        allowFileAccess={false}
-        allowFileAccessFromFileURLs={false}
-        allowUniversalAccessFromFileURLs={false}
-        mixedContentMode="never"
-        style={[styles.webview, { backgroundColor: theme.colors.background }]}
-      />
+      <WebViewRevealContainer ready={isReady}>
+        <WebView<object>
+          ref={webViewRef}
+          source={{ html }}
+          originWhitelist={['about:blank', 'data:*']}
+          onShouldStartLoadWithRequest={(request) => isAllowedWebViewUrl(request.url)}
+          onMessage={(e) => void handleMessage(e)}
+          javaScriptEnabled
+          domStorageEnabled={false}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
+          style={[styles.webview, { backgroundColor: theme.colors.background }]}
+        />
+      </WebViewRevealContainer>
 
       <Snackbar
         visible={snackbarMessage !== null}

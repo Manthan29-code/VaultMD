@@ -214,11 +214,33 @@ const PREVIEW_BASE_CSS = `
     margin-left: -1.35em;
   }
   .task-checkbox {
-    width: 17px;
-    height: 17px;
-    vertical-align: -2px;
-    margin-right: 6px;
-    accent-color: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 18px;
+    height: 18px;
+    vertical-align: -3px;
+    margin-right: 8px;
+    padding: 0;
+    border-radius: 4px;
+    border: 2px solid var(--muted);
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .task-checkbox.is-checked {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .task-checkbox.is-checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid var(--surface);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-bottom: 2px;
   }
   a.wikilink {
     color: var(--primary);

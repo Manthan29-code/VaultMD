@@ -1,9 +1,10 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { DiagramKind, WebViewToAppMessage } from '@/bridge';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { isAllowedWebViewUrl, useVaultWebView } from '@/components/common/use-vault-webview';
+import { WebViewRevealContainer } from '@/components/common/webview-loading-skeleton';
 import { PREVIEW_HTML } from '@/generated/preview-html';
 import { useAppTheme, type WebViewThemePayload } from '@/theme';
 
@@ -49,6 +50,14 @@ export const MarkdownPreviewWebView = forwardRef<
 ) {
   const { webViewTheme, paperTheme } = useAppTheme();
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
+  const [hasRendered, setHasRendered] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setHasRendered(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
 
   const handleBridgeMessage = useCallback(
     (msg: WebViewToAppMessage) => {
@@ -61,6 +70,7 @@ export const MarkdownPreviewWebView = forwardRef<
           msg.kind === 'graphviz' || msg.kind === 'svg' ? msg.kind : 'mermaid';
         onOpenDiagram?.({ kind, source: msg.source, svg: msg.svg });
       } else if (msg.type === 'renderDone') {
+        setHasRendered(true);
         onRenderDone?.();
       } else if (msg.type === 'exportHtml') {
         onExportHtml?.(msg.html);
@@ -111,20 +121,22 @@ export const MarkdownPreviewWebView = forwardRef<
 
   return (
     <View style={[styles.container, { backgroundColor: paperTheme.colors.background }]}>
-      <WebView<object>
-        ref={webViewRef}
-        source={{ html }}
-        originWhitelist={['about:blank', 'data:*']}
-        onShouldStartLoadWithRequest={(request) => isAllowedWebViewUrl(request.url)}
-        onMessage={handleMessage}
-        javaScriptEnabled
-        domStorageEnabled={false}
-        allowFileAccess={false}
-        allowFileAccessFromFileURLs={false}
-        allowUniversalAccessFromFileURLs={false}
-        mixedContentMode="never"
-        style={[styles.webview, { backgroundColor: paperTheme.colors.background }]}
-      />
+      <WebViewRevealContainer ready={hasRendered}>
+        <WebView<object>
+          ref={webViewRef}
+          source={{ html }}
+          originWhitelist={['about:blank', 'data:*']}
+          onShouldStartLoadWithRequest={(request) => isAllowedWebViewUrl(request.url)}
+          onMessage={handleMessage}
+          javaScriptEnabled
+          domStorageEnabled={false}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
+          style={[styles.webview, { backgroundColor: paperTheme.colors.background }]}
+        />
+      </WebViewRevealContainer>
       <ConfirmDialog
         visible={pendingExternalUrl !== null}
         title="Open external link?"
