@@ -107,5 +107,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     githubRepo: 'Manthan29-code/VaultMD',
+    eas: {
+      projectId: 'c0a086fc-8544-407f-a1aa-f6eb805917af',
+    },
   },
 });
