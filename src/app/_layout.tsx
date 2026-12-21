@@ -79,6 +79,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="note/[id]" />
+            <Stack.Screen name="diagram" />
             <Stack.Screen name="search" />
             <Stack.Screen name="trash" />
             <Stack.Screen name="settings" />

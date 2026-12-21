@@ -1,31 +1,52 @@
-import React, { useCallback, useState } from 'react';
+import React, { forwardRef, useCallback, useImperativeHandle, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import type { WebViewToAppMessage } from '@/bridge';
+import type { DiagramKind, WebViewToAppMessage } from '@/bridge';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { isAllowedWebViewUrl, useVaultWebView } from '@/components/common/use-vault-webview';
 import { PREVIEW_HTML } from '@/generated/preview-html';
-import { useAppTheme } from '@/theme';
+import { useAppTheme, type WebViewThemePayload } from '@/theme';
+
+export interface MarkdownPreviewHandle {
+  scrollToHeading: (line: number) => void;
+  prepareExport: () => void;
+}
 
 interface MarkdownPreviewWebViewProps {
   noteId: string;
   content: string;
   loadRevision: number;
   assets?: Record<string, string>;
+  themeOverride?: WebViewThemePayload;
   onToggleTask?: (line: number, checked: boolean) => void;
   onOpenNoteHref?: (href: string) => void;
+  onCopyCode?: (code: string) => void;
+  onOpenDiagram?: (payload: { kind: DiagramKind; source: string; svg?: string }) => void;
+  onRenderDone?: () => void;
+  onExportHtml?: (html: string) => void;
   onError?: (message: string) => void;
 }
 
-export function MarkdownPreviewWebView({
-  noteId,
-  content,
-  loadRevision,
-  assets,
-  onToggleTask,
-  onOpenNoteHref,
-  onError,
-}: MarkdownPreviewWebViewProps) {
+export const MarkdownPreviewWebView = forwardRef<
+  MarkdownPreviewHandle,
+  MarkdownPreviewWebViewProps
+>(function MarkdownPreviewWebView(
+  {
+    noteId,
+    content,
+    loadRevision,
+    assets,
+    themeOverride,
+    onToggleTask,
+    onOpenNoteHref,
+    onCopyCode,
+    onOpenDiagram,
+    onRenderDone,
+    onExportHtml,
+    onError,
+  },
+  ref,
+) {
   const { webViewTheme, paperTheme } = useAppTheme();
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
 
@@ -33,6 +54,16 @@ export function MarkdownPreviewWebView({
     (msg: WebViewToAppMessage) => {
       if (msg.type === 'toggleTask') {
         onToggleTask?.(msg.line, msg.checked);
+      } else if (msg.type === 'copyCode') {
+        onCopyCode?.(msg.code);
+      } else if (msg.type === 'openDiagram') {
+        const kind: DiagramKind =
+          msg.kind === 'graphviz' || msg.kind === 'svg' ? msg.kind : 'mermaid';
+        onOpenDiagram?.({ kind, source: msg.source, svg: msg.svg });
+      } else if (msg.type === 'renderDone') {
+        onRenderDone?.();
+      } else if (msg.type === 'exportHtml') {
+        onExportHtml?.(msg.html);
       } else if (msg.type === 'openLink') {
         if (/^(note:|note-title:)/i.test(msg.href)) {
           onOpenNoteHref?.(msg.href);
@@ -43,18 +74,40 @@ export function MarkdownPreviewWebView({
         onError?.(msg.message);
       }
     },
-    [onToggleTask, onOpenNoteHref, onError],
+    [onToggleTask, onCopyCode, onOpenDiagram, onRenderDone, onExportHtml, onOpenNoteHref, onError],
   );
 
-  const { webViewRef, html, handleMessage } = useVaultWebView({
+  const { webViewRef, html, postToWebView, handleMessage } = useVaultWebView({
     htmlTemplate: PREVIEW_HTML,
     noteId,
     content,
     revision: loadRevision,
-    theme: webViewTheme,
+    theme: themeOverride ?? webViewTheme,
     assets,
     onMessage: handleBridgeMessage,
   });
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToHeading(line) {
+        postToWebView({
+          type: 'scrollToHeading',
+          noteId,
+          revision: loadRevision,
+          line,
+        });
+      },
+      prepareExport() {
+        postToWebView({
+          type: 'prepareExport',
+          noteId,
+          revision: loadRevision,
+        });
+      },
+    }),
+    [noteId, loadRevision, postToWebView],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: paperTheme.colors.background }]}>
@@ -86,7 +139,7 @@ export function MarkdownPreviewWebView({
       />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

@@ -14,6 +14,7 @@ export interface MarkdownEditorHandle {
   undo: () => void;
   redo: () => void;
   find: (payload: FindPayload) => void;
+  scrollToHeading: (line: number) => void;
 }
 
 interface MarkdownEditorWebViewProps {
@@ -88,6 +89,14 @@ export const MarkdownEditorWebView = forwardRef<MarkdownEditorHandle, MarkdownEd
             noteId,
             revision: loadRevision,
             ...payload,
+          });
+        },
+        scrollToHeading(line) {
+          postToWebView({
+            type: 'scrollToHeading',
+            noteId,
+            revision: loadRevision,
+            line,
           });
         },
       }),

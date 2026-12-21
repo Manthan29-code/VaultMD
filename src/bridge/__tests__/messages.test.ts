@@ -67,4 +67,52 @@ describe('bridge/messages', () => {
       to: 15,
     });
   });
+
+  it('parses exportHtml, openDiagram, and diagramExportData messages', () => {
+    expect(
+      parseWebViewMessage(
+        JSON.stringify({ type: 'exportHtml', noteId: 'n1', revision: 2, html: '<p>hi</p>' }),
+      ),
+    ).toEqual({ type: 'exportHtml', noteId: 'n1', revision: 2, html: '<p>hi</p>' });
+
+    expect(
+      parseWebViewMessage(
+        JSON.stringify({
+          type: 'openDiagram',
+          noteId: 'n1',
+          revision: 2,
+          index: 0,
+          kind: 'mermaid',
+          source: 'graph TD; A-->B;',
+          svg: '<svg></svg>',
+        }),
+      ),
+    ).toEqual({
+      type: 'openDiagram',
+      noteId: 'n1',
+      revision: 2,
+      index: 0,
+      kind: 'mermaid',
+      source: 'graph TD; A-->B;',
+      svg: '<svg></svg>',
+    });
+
+    expect(
+      parseWebViewMessage(
+        JSON.stringify({
+          type: 'diagramExportData',
+          noteId: 'n1',
+          revision: 1,
+          format: 'png',
+          data: 'data:image/png;base64,AAA=',
+        }),
+      ),
+    ).toEqual({
+      type: 'diagramExportData',
+      noteId: 'n1',
+      revision: 1,
+      format: 'png',
+      data: 'data:image/png;base64,AAA=',
+    });
+  });
 });

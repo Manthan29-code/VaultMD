@@ -1,4 +1,5 @@
-import { router, useFocusEffect } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import { router, type Href, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -16,8 +17,11 @@ import {
   useTheme,
 } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { DiagramKind } from '@/bridge';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
+import { InfoSheet } from '@/components/common/info-sheet';
+import { OutlineSheet } from '@/components/common/outline-sheet';
 import { TextInputDialog } from '@/components/common/text-input-dialog';
 import { EditorToolbar, type EditorToolbarAction } from '@/components/editor/editor-toolbar';
 import { FindReplaceBar } from '@/components/editor/find-replace-bar';
@@ -26,18 +30,26 @@ import {
   type MarkdownEditorHandle,
 } from '@/components/editor/markdown-editor-webview';
 import { NoteLinkPickerDialog } from '@/components/editor/note-link-picker-dialog';
-import { MarkdownPreviewWebView } from '@/components/preview/markdown-preview-webview';
+import {
+  MarkdownPreviewWebView,
+  type MarkdownPreviewHandle,
+} from '@/components/preview/markdown-preview-webview';
 import type { NoteRow } from '@/db/schema';
+import { computeNoteStats, extractHeadings, markdownToPlainText } from '@/markdown/stats';
 import {
   assetsService,
+  diagramSession,
   foldersService,
   notesService,
+  pdfService,
   PermissionDeniedError,
   type FolderTreeNode,
 } from '@/services';
-import { spacing } from '@/theme';
+import { buildPaperTheme, spacing, toWebViewTheme } from '@/theme';
 
 const AUTOSAVE_DEBOUNCE_MS = 500;
+
+const LIGHT_EXPORT_THEME = toWebViewTheme(buildPaperTheme(undefined, 'light'), 'light');
 
 type SaveState = 'saved' | 'unsaved' | 'saving' | 'error';
 type NoteMode = 'edit' | 'preview';
@@ -50,6 +62,8 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const editorRef = useRef<MarkdownEditorHandle | null>(null);
+  const previewRef = useRef<MarkdownPreviewHandle | null>(null);
+  const exportPreviewRef = useRef<MarkdownPreviewHandle | null>(null);
 
   const [note, setNote] = useState<NoteRow | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,12 +84,23 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
   const [moveOpen, setMoveOpen] = useState(false);
   const [trashConfirmOpen, setTrashConfirmOpen] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [imageMenuOpen, setImageMenuOpen] = useState(false);
   const [permissionMessage, setPermissionMessage] = useState<string | null>(null);
   const [pendingCreateTitle, setPendingCreateTitle] = useState<string | null>(null);
   const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+
+  // Offscreen PDF export state (used when exporting while in Edit mode)
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [offscreenExportJob, setOffscreenExportJob] = useState<{
+    content: string;
+    assets: Record<string, string>;
+    revision: number;
+  } | null>(null);
 
   // Find & Replace state
   const [findBarVisible, setFindBarVisible] = useState(false);
@@ -90,6 +115,9 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     from: 0,
     to: 0,
   });
+
+  // Snapshot used when opening Outline / Info sheets
+  const [sheetContentSnapshot, setSheetContentSnapshot] = useState('');
 
   const draftRef = useRef('');
   const dirtyRef = useRef(false);
@@ -383,6 +411,64 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     }
   }, []);
 
+  const handleCopyCode = useCallback(async (code: string) => {
+    await Clipboard.setStringAsync(code);
+    setSnackbarMessage('Code copied to clipboard.');
+  }, []);
+
+  const handleOpenDiagram = useCallback(
+    (payload: { kind: DiagramKind; source: string; svg?: string }) => {
+      if (!note) return;
+      diagramSession.set({
+        noteId: note.id,
+        noteTitle: note.title,
+        kind: payload.kind,
+        source: payload.source,
+        svg: payload.svg,
+      });
+      router.push('/diagram' as Href);
+    },
+    [note],
+  );
+
+  const handleStartPdfExport = useCallback(async () => {
+    if (!note || exportingPdf) return;
+    await flushSave();
+    setExportingPdf(true);
+    setSnackbarMessage('Preparing PDF (rendering math & diagrams)…');
+
+    if (mode === 'preview' && previewRef.current) {
+      previewRef.current.prepareExport();
+      return;
+    }
+
+    const resolvedAssets = await assetsService.resolveAssetsForContent(draftRef.current);
+    setOffscreenExportJob({
+      content: draftRef.current,
+      assets: resolvedAssets,
+      revision: Date.now(),
+    });
+  }, [note, exportingPdf, flushSave, mode]);
+
+  const handleExportHtmlReady = useCallback(
+    async (bodyHtml: string) => {
+      setOffscreenExportJob(null);
+      if (!note) {
+        setExportingPdf(false);
+        return;
+      }
+
+      try {
+        await pdfService.exportHtmlToPdf(note.title, bodyHtml);
+      } catch (err) {
+        setSnackbarMessage(err instanceof Error ? err.message : 'PDF export failed.');
+      } finally {
+        setExportingPdf(false);
+      }
+    },
+    [note],
+  );
+
   const wikilinkSuggestions = useMemo(() => {
     if (wikilinkQuery === null) return [];
     const q = wikilinkQuery.trim().toLowerCase();
@@ -390,6 +476,16 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
       .filter((n) => n.id !== noteId)
       .filter((n) => !q || n.title.toLowerCase().includes(q));
   }, [wikilinkQuery, allActiveNotes, noteId]);
+
+  const outlineHeadings = useMemo(
+    () => extractHeadings(sheetContentSnapshot),
+    [sheetContentSnapshot],
+  );
+
+  const noteStats = useMemo(
+    () => computeNoteStats(sheetContentSnapshot, backlinks.length),
+    [sheetContentSnapshot, backlinks.length],
+  );
 
   const saveLabel =
     saveState === 'saving'
@@ -480,6 +576,25 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
           }
         >
           <Menu.Item
+            leadingIcon="format-list-bulleted"
+            title="Outline"
+            onPress={() => {
+              setMenuVisible(false);
+              setSheetContentSnapshot(draftRef.current);
+              setOutlineOpen(true);
+            }}
+          />
+          <Menu.Item
+            leadingIcon="information-outline"
+            title="Note Info"
+            onPress={() => {
+              setMenuVisible(false);
+              refreshMetadata();
+              setSheetContentSnapshot(draftRef.current);
+              setInfoOpen(true);
+            }}
+          />
+          <Menu.Item
             leadingIcon="link-variant"
             title={`Backlinks (${backlinks.length})`}
             onPress={() => {
@@ -488,6 +603,25 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
               setBacklinksOpen(true);
             }}
           />
+          <Divider />
+          <Menu.Item
+            leadingIcon="content-copy"
+            title="Copy Whole Note"
+            onPress={() => {
+              setMenuVisible(false);
+              setCopyDialogOpen(true);
+            }}
+          />
+          <Menu.Item
+            leadingIcon="file-pdf-box"
+            title="Export PDF"
+            disabled={exportingPdf || missingError}
+            onPress={() => {
+              setMenuVisible(false);
+              void handleStartPdfExport();
+            }}
+          />
+          <Divider />
           <Menu.Item
             leadingIcon={note.pinned ? 'pin-off-outline' : 'pin-outline'}
             title={note.pinned ? 'Unpin' : 'Pin'}
@@ -515,7 +649,6 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
               setMoveOpen(true);
             }}
           />
-          <Divider />
           <Menu.Item
             leadingIcon="content-save-outline"
             title="Save now"
@@ -524,6 +657,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
               void flushSave();
             }}
           />
+          <Divider />
           <Menu.Item
             leadingIcon="delete-outline"
             title="Move to Trash"
@@ -635,15 +769,63 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
         </KeyboardAvoidingView>
       ) : (
         <MarkdownPreviewWebView
+          ref={previewRef}
           noteId={note.id}
           content={initialViewContent}
           loadRevision={loadRevision}
           assets={previewAssets}
           onToggleTask={(line, checked) => void handleToggleTask(line, checked)}
           onOpenNoteHref={handleOpenNoteHref}
-          onError={setSnackbarMessage}
+          onCopyCode={(code) => void handleCopyCode(code)}
+          onOpenDiagram={handleOpenDiagram}
+          onExportHtml={(html) => void handleExportHtmlReady(html)}
+          onError={(errMsg) => {
+            setExportingPdf(false);
+            setOffscreenExportJob(null);
+            setSnackbarMessage(errMsg);
+          }}
         />
       )}
+
+      {offscreenExportJob ? (
+        <View style={styles.offscreenExport} pointerEvents="none">
+          <MarkdownPreviewWebView
+            ref={exportPreviewRef}
+            noteId={note.id}
+            content={offscreenExportJob.content}
+            loadRevision={offscreenExportJob.revision}
+            assets={offscreenExportJob.assets}
+            themeOverride={LIGHT_EXPORT_THEME}
+            onRenderDone={() => exportPreviewRef.current?.prepareExport()}
+            onExportHtml={(html) => void handleExportHtmlReady(html)}
+            onError={(errMsg) => {
+              setOffscreenExportJob(null);
+              setExportingPdf(false);
+              setSnackbarMessage(errMsg);
+            }}
+          />
+        </View>
+      ) : null}
+
+      <OutlineSheet
+        visible={outlineOpen}
+        headings={outlineHeadings}
+        onDismiss={() => setOutlineOpen(false)}
+        onSelectHeading={(heading) => {
+          if (mode === 'edit') {
+            editorRef.current?.scrollToHeading(heading.line);
+          } else {
+            previewRef.current?.scrollToHeading(heading.line);
+          }
+        }}
+      />
+
+      <InfoSheet
+        visible={infoOpen}
+        noteTitle={note.title}
+        stats={noteStats}
+        onDismiss={() => setInfoOpen(false)}
+      />
 
       <TextInputDialog
         visible={renameOpen}
@@ -684,6 +866,35 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
       />
 
       <Portal>
+        <Dialog visible={copyDialogOpen} onDismiss={() => setCopyDialogOpen(false)}>
+          <Dialog.Title>Copy Whole Note</Dialog.Title>
+          <Dialog.Content>
+            <List.Item
+              title="Copy Raw Markdown"
+              description="Includes YAML frontmatter and Markdown syntax"
+              left={(props) => <List.Icon {...props} icon="language-markdown-outline" />}
+              onPress={async () => {
+                setCopyDialogOpen(false);
+                await Clipboard.setStringAsync(draftRef.current);
+                setSnackbarMessage('Raw Markdown copied to clipboard.');
+              }}
+            />
+            <List.Item
+              title="Copy Plain Text"
+              description="Strips Markdown formatting and frontmatter"
+              left={(props) => <List.Icon {...props} icon="text" />}
+              onPress={async () => {
+                setCopyDialogOpen(false);
+                await Clipboard.setStringAsync(markdownToPlainText(draftRef.current));
+                setSnackbarMessage('Plain text copied to clipboard.');
+              }}
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setCopyDialogOpen(false)}>Cancel</Button>
+          </Dialog.Actions>
+        </Dialog>
+
         <Dialog visible={imageMenuOpen} onDismiss={() => setImageMenuOpen(false)}>
           <Dialog.Title>Embed Image</Dialog.Title>
           <Dialog.Content>
@@ -818,5 +1029,11 @@ const styles = StyleSheet.create({
   },
   emptyBacklinks: {
     padding: spacing.md,
+  },
+  offscreenExport: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
   },
 });

@@ -4,10 +4,13 @@ export {
   type EmbeddedImageResult,
   type UnusedAssetsPreview,
 } from './assets-service';
+export { diagramExportService } from './diagram-export';
+export { diagramSession, type ActiveDiagramPayload } from './diagram-session';
 export { foldersService, type FolderTreeNode } from './folders-service';
 export { importService, type ImportResult } from './import-service';
 export { indexerService } from './indexer';
 export { notesService, type CreateNoteInput } from './notes-service';
+export { buildPrintableHtml, pdfService } from './pdf';
 export { reconcileVaultOnStartup, type ReconcileSummary } from './reconcile';
 export { renameService } from './rename-service';
 export { storageService } from './storage';

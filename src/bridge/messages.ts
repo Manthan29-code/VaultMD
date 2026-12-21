@@ -6,6 +6,8 @@ export interface HeadingItem {
   line: number;
 }
 
+export type DiagramKind = 'mermaid' | 'graphviz' | 'svg';
+
 export type AppToWebViewMessage =
   | {
       type: 'load';
@@ -56,6 +58,26 @@ export type AppToWebViewMessage =
       action?: 'open' | 'query' | 'next' | 'prev' | 'replace' | 'replaceAll' | 'clear';
       query?: string;
       replace?: string;
+    }
+  | {
+      type: 'prepareExport';
+      noteId: string;
+      revision: number;
+    }
+  | {
+      type: 'loadDiagram';
+      noteId: string;
+      revision: number;
+      kind: DiagramKind;
+      source: string;
+      svg?: string;
+      theme: WebViewThemePayload;
+    }
+  | {
+      type: 'exportDiagram';
+      noteId: string;
+      revision: number;
+      format: 'png' | 'svg';
     };
 
 export type WebViewToAppMessage =
@@ -90,6 +112,7 @@ export type WebViewToAppMessage =
       index: number;
       kind: string;
       source: string;
+      svg?: string;
     }
   | {
       type: 'copyCode';
@@ -119,6 +142,19 @@ export type WebViewToAppMessage =
       to: number;
     }
   | {
+      type: 'exportHtml';
+      noteId: string;
+      revision: number;
+      html: string;
+    }
+  | {
+      type: 'diagramExportData';
+      noteId: string;
+      revision: number;
+      format: 'png' | 'svg';
+      data: string;
+    }
+  | {
       type: 'renderDone';
       noteId: string;
       revision: number;
@@ -140,6 +176,8 @@ const VALID_WEBVIEW_MESSAGE_TYPES = new Set([
   'headings',
   'findResults',
   'wikilinkSuggest',
+  'exportHtml',
+  'diagramExportData',
   'renderDone',
   'error',
 ]);
@@ -212,6 +250,7 @@ export function parseWebViewMessage(raw: string): WebViewToAppMessage | null {
           index: candidate.index,
           kind: candidate.kind,
           source: candidate.source,
+          svg: typeof candidate.svg === 'string' ? candidate.svg : undefined,
         };
       case 'copyCode':
         if (typeof candidate.code !== 'string') return null;
@@ -255,6 +294,28 @@ export function parseWebViewMessage(raw: string): WebViewToAppMessage | null {
           query: candidate.query,
           from: candidate.from,
           to: candidate.to,
+        };
+      case 'exportHtml':
+        if (typeof candidate.html !== 'string') return null;
+        return {
+          type: 'exportHtml',
+          noteId: candidate.noteId,
+          revision: candidate.revision,
+          html: candidate.html,
+        };
+      case 'diagramExportData':
+        if (
+          (candidate.format !== 'png' && candidate.format !== 'svg') ||
+          typeof candidate.data !== 'string'
+        ) {
+          return null;
+        }
+        return {
+          type: 'diagramExportData',
+          noteId: candidate.noteId,
+          revision: candidate.revision,
+          format: candidate.format,
+          data: candidate.data,
         };
       case 'error':
         if (typeof candidate.message !== 'string') return null;
