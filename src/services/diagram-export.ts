@@ -31,17 +31,26 @@ export const diagramExportService = {
 
     const canShare = await Sharing.isAvailableAsync();
     if (canShare) {
-      const mimeType = format === 'png' ? 'image/png' : 'image/svg+xml';
-      try {
+      if (format === 'png') {
         await Sharing.shareAsync(file.uri, {
-          mimeType,
-          dialogTitle: `Export Diagram (${format.toUpperCase()})`,
+          mimeType: 'image/png',
+          UTI: 'public.png',
+          dialogTitle: `Export Diagram (PNG)`,
         });
-      } catch {
-        await Sharing.shareAsync(file.uri, {
-          mimeType: 'application/octet-stream',
-          dialogTitle: `Export Diagram (${format.toUpperCase()})`,
-        });
+      } else {
+        try {
+          await Sharing.shareAsync(file.uri, {
+            mimeType: 'text/plain',
+            UTI: 'public.svg-image',
+            dialogTitle: `Export Diagram (SVG)`,
+          });
+        } catch {
+          await Sharing.shareAsync(file.uri, {
+            mimeType: 'image/svg+xml',
+            UTI: 'public.svg-image',
+            dialogTitle: `Export Diagram (SVG)`,
+          });
+        }
       }
     }
 

@@ -145,20 +145,23 @@ function AppUpdateChecker() {
 function RootStack() {
   const theme = useTheme();
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: theme.colors.background },
-      }}
-    >
-      <Stack.Screen name="index" />
-      <Stack.Screen name="note/[id]" />
-      <Stack.Screen name="diagram" />
-      <Stack.Screen name="search" />
-      <Stack.Screen name="trash" />
-      <Stack.Screen name="external" />
-      <Stack.Screen name="settings" />
-    </Stack>
+    <View style={[styles.rootContainer, { backgroundColor: theme.colors.background }]}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'fade',
+          contentStyle: { backgroundColor: theme.colors.background },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="note/[id]" />
+        <Stack.Screen name="diagram" />
+        <Stack.Screen name="search" />
+        <Stack.Screen name="trash" />
+        <Stack.Screen name="external" />
+        <Stack.Screen name="settings" />
+      </Stack>
+    </View>
   );
 }
 
@@ -177,6 +180,9 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  rootContainer: {
+    flex: 1,
+  },
   centered: {
     flex: 1,
     alignItems: 'center',

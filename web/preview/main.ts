@@ -298,8 +298,12 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     }
   }
 
-  // Strip inline style attributes everywhere except inside KaTeX math elements
-  if (node.hasAttribute('style') && !node.closest('.katex')) {
+  // Strip inline style attributes everywhere except inside KaTeX math and SVG diagrams
+  if (
+    node.hasAttribute('style') &&
+    !node.closest('.katex') &&
+    node.namespaceURI !== 'http://www.w3.org/2000/svg'
+  ) {
     node.removeAttribute('style');
   }
 
