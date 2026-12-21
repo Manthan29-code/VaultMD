@@ -40,6 +40,7 @@ import {
   assetsService,
   diagramSession,
   foldersService,
+  importService,
   notesService,
   pdfService,
   PermissionDeniedError,
@@ -610,6 +611,17 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
             onPress={() => {
               setMenuVisible(false);
               setCopyDialogOpen(true);
+            }}
+          />
+          <Menu.Item
+            leadingIcon="file-export-outline"
+            title="Export Markdown (.md)"
+            disabled={missingError}
+            onPress={() => {
+              setMenuVisible(false);
+              void importService.exportSingleNote(note.id).catch((err) => {
+                setSnackbarMessage(err instanceof Error ? err.message : 'Export failed.');
+              });
             }}
           />
           <Menu.Item

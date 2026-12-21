@@ -1,4 +1,4 @@
-import { inArray, isNull, sql } from 'drizzle-orm';
+import { eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { assets, noteAssets, type AssetRow } from '@/db/schema';
 
@@ -8,6 +8,14 @@ export const assetsRepo = {
   create(input: NewAssetRow): AssetRow {
     db.insert(assets).values(input).run();
     return input as AssetRow;
+  },
+
+  getById(id: string): AssetRow | undefined {
+    return db.select().from(assets).where(eq(assets.id, id)).get();
+  },
+
+  listAll(): AssetRow[] {
+    return db.select().from(assets).all();
   },
 
   listByIds(ids: string[]): AssetRow[] {

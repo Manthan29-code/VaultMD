@@ -35,6 +35,10 @@ function buildFtsMatchQuery(raw: string): string | null {
 }
 
 export const notesRepo = {
+  listAll(): NoteRow[] {
+    return db.select().from(notes).all();
+  },
+
   listActive(): NoteRow[] {
     return db
       .select()

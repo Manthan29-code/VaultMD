@@ -12,6 +12,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.vaultmd.app',
+    infoPlist: {
+      LSSupportsOpeningDocumentsInPlace: false,
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: 'Markdown Document',
+          LSHandlerRank: 'Alternate',
+          LSItemContentTypes: ['net.daringfireball.markdown', 'public.plain-text'],
+        },
+      ],
+    },
   },
   android: {
     package: 'com.vaultmd.app',
@@ -23,6 +33,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
     },
+    intentFilters: [
+      {
+        action: 'VIEW',
+        category: ['DEFAULT', 'BROWSABLE'],
+        data: [
+          { scheme: 'file', mimeType: 'text/markdown' },
+          { scheme: 'content', mimeType: 'text/markdown' },
+          { scheme: 'file', mimeType: 'text/plain' },
+          { scheme: 'content', mimeType: 'text/plain' },
+          { scheme: 'file', mimeType: 'text/*' },
+          { scheme: 'content', mimeType: 'text/*' },
+          { scheme: 'file', mimeType: 'application/octet-stream', pathPattern: '.*\\.md' },
+          { scheme: 'content', mimeType: 'application/octet-stream', pathPattern: '.*\\.md' },
+          { scheme: 'file', mimeType: 'application/octet-stream', pathPattern: '.*\\.markdown' },
+          { scheme: 'content', mimeType: 'application/octet-stream', pathPattern: '.*\\.markdown' },
+        ],
+      },
+    ],
   },
   web: {
     favicon: './assets/favicon.png',
@@ -31,7 +59,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     'expo-font',
-    'expo-sharing',
+    [
+      'expo-sharing',
+      {
+        ios: {
+          enabled: true,
+          activationRule: {
+            supportsText: true,
+          },
+        },
+        android: {
+          enabled: true,
+          singleShareMimeTypes: ['text/markdown', 'text/plain', 'text/*'],
+        },
+      },
+    ],
     [
       'expo-sqlite',
       {
@@ -42,7 +84,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-image-picker',
       {
         photosPermission: 'VaultMD accesses your photos so you can embed images in your notes.',
-        cameraPermission: 'VaultMD uses your camera so you can capture and embed photos in your notes.',
+        cameraPermission:
+          'VaultMD uses your camera so you can capture and embed photos in your notes.',
         microphonePermission: false,
       },
     ],

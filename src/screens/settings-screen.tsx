@@ -1,10 +1,18 @@
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Divider, List, RadioButton, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
-import { assetsService, type UnusedAssetsPreview } from '@/services';
+import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
+import {
+  assetsService,
+  foldersService,
+  storageService,
+  zipService,
+  type FolderTreeNode,
+  type UnusedAssetsPreview,
+} from '@/services';
 import { spacing, useAppTheme, type ThemePreference } from '@/theme';
 
 const THEME_OPTIONS: { value: ThemePreference; title: string; description: string }[] = [
@@ -41,8 +49,22 @@ export function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { preference, resolvedMode, setPreference } = useAppTheme();
 
+  const [breakdown, setBreakdown] = useState(() => storageService.getStorageBreakdown());
   const [unusedPreview, setUnusedPreview] = useState<UnusedAssetsPreview | null>(null);
+  const [folderExportOpen, setFolderExportOpen] = useState(false);
+  const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
+  const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+
+  const refreshBreakdown = useCallback(() => {
+    setBreakdown(storageService.getStorageBreakdown());
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshBreakdown();
+    }, [refreshBreakdown]),
+  );
 
   const handleCheckUnusedImages = async () => {
     const preview = await assetsService.previewUnusedImages();
@@ -53,11 +75,40 @@ export function SettingsScreen() {
     setUnusedPreview(preview);
   };
 
+  const handleExportVaultZip = async (folderId?: string | null) => {
+    if (busyMessage) return;
+    setBusyMessage('Building ZIP backup…');
+    try {
+      await zipService.exportVaultZip(folderId);
+    } catch (err) {
+      setSnackbarMessage(err instanceof Error ? err.message : 'ZIP export failed.');
+    } finally {
+      setBusyMessage(null);
+    }
+  };
+
+  const handleRestoreZip = async () => {
+    if (busyMessage) return;
+    setBusyMessage('Restoring ZIP backup…');
+    try {
+      const summary = await zipService.pickAndRestoreZip();
+      if (!summary) return;
+      refreshBreakdown();
+      setSnackbarMessage(
+        `Restored ${summary.importedNotes} notes (${summary.skippedIdentical} skipped, ${summary.copiedConflicts} copies, ${summary.importedAssets} images).`,
+      );
+    } catch (err) {
+      setSnackbarMessage(err instanceof Error ? err.message : 'ZIP restore failed.');
+    } finally {
+      setBusyMessage(null);
+    }
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
         <Appbar.BackAction onPress={() => router.back()} />
-        <Appbar.Content title="Settings" />
+        <Appbar.Content title="Settings" subtitle={busyMessage ?? undefined} />
       </Appbar.Header>
 
       <ScrollView
@@ -87,26 +138,72 @@ export function SettingsScreen() {
         <Divider />
 
         <List.Section>
-          <List.Subheader>Vault Storage & Privacy</List.Subheader>
+          <List.Subheader>Backup & Restore</List.Subheader>
+          <List.Item
+            title="Export Vault Backup (ZIP)"
+            description="All notes, folders, images, and manifest.json"
+            left={(props) => <List.Icon {...props} icon="folder-zip-outline" />}
+            disabled={busyMessage !== null}
+            onPress={() => void handleExportVaultZip(null)}
+          />
+          <List.Item
+            title="Export Folder (ZIP)"
+            description="Export a single folder subtree with relative links & images"
+            left={(props) => <List.Icon {...props} icon="folder-arrow-up-outline" />}
+            disabled={busyMessage !== null}
+            onPress={() => {
+              setFolderTree(foldersService.getTree());
+              setFolderExportOpen(true);
+            }}
+          />
+          <List.Item
+            title="Restore from ZIP Backup"
+            description="Supports VaultMD backups and plain Markdown ZIP archives"
+            left={(props) => <List.Icon {...props} icon="archive-arrow-down-outline" />}
+            disabled={busyMessage !== null}
+            onPress={() => void handleRestoreZip()}
+          />
+        </List.Section>
+
+        <Divider />
+
+        <List.Section>
+          <List.Subheader>Storage Breakdown</List.Subheader>
+          <List.Item
+            title="Notes (vault_files)"
+            description={`${breakdown.notesCount} files • ${formatBytes(breakdown.notesBytes)}`}
+            left={(props) => <List.Icon {...props} icon="file-document-multiple-outline" />}
+          />
+          <List.Item
+            title="Images (vault_assets)"
+            description={`${breakdown.assetsCount} files • ${formatBytes(breakdown.assetsBytes)}`}
+            left={(props) => <List.Icon {...props} icon="image-multiple-outline" />}
+          />
+          <List.Item
+            title="Database (vault.db)"
+            description={formatBytes(breakdown.databaseBytes)}
+            left={(props) => <List.Icon {...props} icon="database-outline" />}
+          />
           <List.Item
             title="Clean Unused Images"
             description="Remove images not referenced by active or trashed notes"
             left={(props) => <List.Icon {...props} icon="image-remove-outline" />}
             onPress={() => void handleCheckUnusedImages()}
           />
+        </List.Section>
+
+        <Divider />
+
+        <List.Section>
+          <List.Subheader>Privacy & Security</List.Subheader>
           <List.Item
             title="Active Theme Mode"
             description={resolvedMode.toUpperCase()}
             left={(props) => <List.Icon {...props} icon="palette-outline" />}
           />
           <List.Item
-            title="Local-First Storage"
-            description="Notes are stored as .md files in app documents with SQLite index in vault.db."
-            left={(props) => <List.Icon {...props} icon="database-lock-outline" />}
-          />
-          <List.Item
-            title="WebView Isolation"
-            description="Strict Content Security Policy active. No network requests from note content."
+            title="Offline & Backup Isolation"
+            description="android.allowBackup is false. WebViews enforce strict CSP with zero network access."
             left={(props) => <List.Icon {...props} icon="shield-check-outline" />}
           />
         </List.Section>
@@ -115,9 +212,20 @@ export function SettingsScreen() {
           variant="bodySmall"
           style={[styles.footerNote, { color: theme.colors.onSurfaceVariant }]}
         >
-          VaultMD • Editing & Knowledge Features (Part 2)
+          VaultMD • Offline-First Markdown Vault
         </Text>
       </ScrollView>
+
+      <FolderPickerDialog
+        visible={folderExportOpen}
+        title="Select Folder to Export"
+        tree={folderTree}
+        currentFolderId={null}
+        onDismiss={() => setFolderExportOpen(false)}
+        onSelect={(folderId) => {
+          void handleExportVaultZip(folderId);
+        }}
+      />
 
       <ConfirmDialog
         visible={unusedPreview !== null}
@@ -130,6 +238,7 @@ export function SettingsScreen() {
         onDismiss={() => setUnusedPreview(null)}
         onConfirm={async () => {
           const result = await assetsService.cleanUnusedImages();
+          refreshBreakdown();
           setSnackbarMessage(
             `Removed ${result.deletedCount} unused images (${formatBytes(result.freedBytes)} freed).`,
           );

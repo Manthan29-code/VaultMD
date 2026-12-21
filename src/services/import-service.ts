@@ -1,8 +1,11 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import type { NoteRow } from '@/db/schema';
 import { extractTitleFromMarkdown, stripFileExtension } from '@/markdown/title';
+import { sanitizeZipSegment } from '@/markdown/zip-paths';
 import { notesService } from './notes-service';
+import { storageService } from './storage';
 
 const TEXT_EXTENSIONS = /\.(md|markdown|txt)$/i;
 
@@ -12,6 +15,20 @@ export interface ImportResult {
 }
 
 export const importService = {
+  async importMarkdownContent(input: {
+    content: string;
+    fileName?: string;
+    folderId: string | null;
+  }): Promise<NoteRow> {
+    const fallback = input.fileName ? stripFileExtension(input.fileName) : 'Imported Note';
+    const title = extractTitleFromMarkdown(input.content, fallback || 'Imported Note');
+    return await notesService.createNote({
+      title,
+      folderId: input.folderId,
+      initialContent: input.content,
+    });
+  },
+
   async pickAndImportNotes(folderId: string | null): Promise<ImportResult | null> {
     const picked = await DocumentPicker.getDocumentAsync({
       type: ['text/*', 'application/octet-stream'],
@@ -37,12 +54,10 @@ export const importService = {
       try {
         const file = new File(asset.uri);
         const content = await file.text();
-        const fallback = stripFileExtension(name) || 'Imported Note';
-        const title = extractTitleFromMarkdown(content, fallback);
-        const created = await notesService.createNote({
-          title,
+        const created = await this.importMarkdownContent({
+          content,
+          fileName: name,
           folderId,
-          initialContent: content,
         });
         imported.push(created);
       } catch {
@@ -51,5 +66,34 @@ export const importService = {
     }
 
     return { imported, skipped };
+  },
+
+  async exportSingleNote(noteId: string): Promise<string> {
+    await storageService.flushNote(noteId);
+    const note = notesService.getById(noteId);
+    if (!note) {
+      throw new Error('Note not found.');
+    }
+
+    const content = await notesService.readContent(noteId);
+    const fileName = `${sanitizeZipSegment(note.title, 'note')}.md`;
+    const cacheFile = new File(Paths.cache, fileName);
+
+    if (cacheFile.exists) {
+      cacheFile.delete();
+    }
+    cacheFile.create({ overwrite: true });
+    await cacheFile.write(content, { encoding: 'utf8' });
+
+    const canShare = await Sharing.isAvailableAsync();
+    if (canShare) {
+      await Sharing.shareAsync(cacheFile.uri, {
+        mimeType: 'text/markdown',
+        UTI: 'net.daringfireball.markdown',
+        dialogTitle: `Export ${fileName}`,
+      });
+    }
+
+    return cacheFile.uri;
   },
 };

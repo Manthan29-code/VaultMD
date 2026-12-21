@@ -138,11 +138,68 @@ export const storageService = {
     return await file.base64();
   },
 
+  async readAssetBytes(fileName: string): Promise<Uint8Array | null> {
+    const file = getAssetFile(fileName);
+    if (!file.exists) {
+      return null;
+    }
+    return await file.bytes();
+  },
+
+  async writeAssetBytes(fileName: string, data: Uint8Array): Promise<number> {
+    ensureVaultDirectories();
+    const file = getAssetFile(fileName);
+    if (file.exists) {
+      file.delete();
+    }
+    file.create({ overwrite: true });
+    await file.write(data);
+    return file.size ?? data.byteLength;
+  },
+
   deleteAssetFile(fileName: string): void {
     const file = getAssetFile(fileName);
     if (file.exists) {
       file.delete();
     }
+  },
+
+  getStorageBreakdown(): {
+    notesCount: number;
+    notesBytes: number;
+    assetsCount: number;
+    assetsBytes: number;
+    databaseBytes: number;
+  } {
+    ensureVaultDirectories();
+    let notesCount = 0;
+    let notesBytes = 0;
+    for (const entry of getVaultFilesDir().list()) {
+      if (entry instanceof File && entry.name.endsWith('.md')) {
+        notesCount += 1;
+        notesBytes += entry.size ?? 0;
+      }
+    }
+
+    let assetsCount = 0;
+    let assetsBytes = 0;
+    for (const entry of getVaultAssetsDir().list()) {
+      if (entry instanceof File) {
+        assetsCount += 1;
+        assetsBytes += entry.size ?? 0;
+      }
+    }
+
+    const dbFile = new File(Paths.document, 'vault.db');
+    const databaseBytes = dbFile.exists ? (dbFile.size ?? 0) : 0;
+
+    return {
+      notesCount,
+      notesBytes,
+      assetsCount,
+      assetsBytes,
+      databaseBytes,
+    };
   },
 
   listVaultMarkdownEntries(): { id: string; file: File }[] {
