@@ -105,4 +105,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: {
     typedRoutes: true,
   },
+  extra: {
+    githubRepo: 'Manthan29-code/VaultMD',
+  },
 });

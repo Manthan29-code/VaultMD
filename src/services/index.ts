@@ -15,5 +15,14 @@ export { buildPrintableHtml, pdfService } from './pdf';
 export { reconcileVaultOnStartup, type ReconcileSummary } from './reconcile';
 export { renameService } from './rename-service';
 export { storageService } from './storage';
+export {
+  checkForAppUpdate,
+  compareSemver,
+  getCurrentAppVersion,
+  getGitHubRepo,
+  openUpdateDownload,
+  type ReleaseUpdateInfo,
+  type UpdateCheckResult,
+} from './update-service';
 export { notifyVaultChanged, subscribeVaultChanged } from './vault-events';
 export { zipService, type ZipRestoreSummary } from './zip';

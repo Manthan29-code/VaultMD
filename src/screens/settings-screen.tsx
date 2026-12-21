@@ -5,12 +5,16 @@ import { Appbar, Divider, List, RadioButton, Snackbar, Text, useTheme } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
+import { UpdateDialog } from '@/components/common/update-dialog';
 import {
   assetsService,
+  checkForAppUpdate,
   foldersService,
+  getCurrentAppVersion,
   storageService,
   zipService,
   type FolderTreeNode,
+  type ReleaseUpdateInfo,
   type UnusedAssetsPreview,
 } from '@/services';
 import { spacing, useAppTheme, type ThemePreference } from '@/theme';
@@ -55,6 +59,9 @@ export function SettingsScreen() {
   const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
   const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseUpdateInfo | null>(null);
+  const currentVersion = getCurrentAppVersion();
 
   const refreshBreakdown = useCallback(() => {
     setBreakdown(storageService.getStorageBreakdown());
@@ -101,6 +108,27 @@ export function SettingsScreen() {
       setSnackbarMessage(err instanceof Error ? err.message : 'ZIP restore failed.');
     } finally {
       setBusyMessage(null);
+    }
+  };
+
+  const handleCheckForUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const result = await checkForAppUpdate();
+      if (result.status === 'update-available') {
+        setAvailableUpdate(result.release);
+      } else if (result.status === 'up-to-date') {
+        setSnackbarMessage(`You're on the latest version (v${result.currentVersion}).`);
+      } else {
+        setSnackbarMessage('No releases published on GitHub yet.');
+      }
+    } catch (err) {
+      setSnackbarMessage(
+        err instanceof Error ? err.message : 'Could not check for updates.',
+      );
+    } finally {
+      setCheckingUpdate(false);
     }
   };
 
@@ -208,13 +236,35 @@ export function SettingsScreen() {
           />
         </List.Section>
 
+        <Divider />
+
+        <List.Section>
+          <List.Subheader>Updates</List.Subheader>
+          <List.Item
+            title="Check for Updates"
+            description={
+              checkingUpdate
+                ? 'Checking GitHub Releases…'
+                : `Installed version: v${currentVersion}`
+            }
+            left={(props) => <List.Icon {...props} icon="update" />}
+            disabled={checkingUpdate}
+            onPress={() => void handleCheckForUpdates()}
+          />
+        </List.Section>
+
         <Text
           variant="bodySmall"
           style={[styles.footerNote, { color: theme.colors.onSurfaceVariant }]}
         >
-          VaultMD • Offline-First Markdown Vault
+          VaultMD v{currentVersion} • Offline-First Markdown Vault
         </Text>
       </ScrollView>
+
+      <UpdateDialog
+        release={availableUpdate}
+        onDismiss={() => setAvailableUpdate(null)}
+      />
 
       <FolderPickerDialog
         visible={folderExportOpen}

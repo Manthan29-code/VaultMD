@@ -7,9 +7,15 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text, useTheme } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { UpdateDialog } from '@/components/common/update-dialog';
 import { db } from '@/db/client';
 import migrations from '@/db/migrations/migrations';
-import { intentsService, reconcileVaultOnStartup } from '@/services';
+import {
+  checkForAppUpdate,
+  intentsService,
+  reconcileVaultOnStartup,
+  type ReleaseUpdateInfo,
+} from '@/services';
 import { AppThemeProvider, spacing, useAppTheme } from '@/theme';
 
 function IncomingShareListener() {
@@ -108,12 +114,41 @@ function DbBootstrap({ children }: { children: React.ReactNode }) {
   );
 }
 
+function AppUpdateChecker() {
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseUpdateInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkForAppUpdate()
+      .then((result) => {
+        if (!cancelled && result.status === 'update-available') {
+          setAvailableUpdate(result.release);
+        }
+      })
+      .catch(() => {
+        // Offline-first app: silently ignore background update check failures.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <UpdateDialog
+      release={availableUpdate}
+      onDismiss={() => setAvailableUpdate(null)}
+    />
+  );
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppThemeProvider>
         <DbBootstrap>
           <IncomingShareListener />
+          <AppUpdateChecker />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="note/[id]" />
