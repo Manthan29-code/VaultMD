@@ -21,6 +21,10 @@ export function getNoteFileUri(noteId: string): string {
   return getNoteFile(noteId).uri;
 }
 
+export function getAssetFile(fileName: string): File {
+  return new File(getVaultAssetsDir(), fileName);
+}
+
 export function ensureVaultDirectories(): void {
   const filesDir = getVaultFilesDir();
   if (!filesDir.exists) {
@@ -43,7 +47,7 @@ async function atomicWriteNoteFile(noteId: string, content: string): Promise<voi
   }
   tempFile.create({ overwrite: true });
   tempFile.write(content);
-  tempFile.move(targetFile, { overwrite: true });
+  await tempFile.move(targetFile, { overwrite: true });
 }
 
 export const storageService = {
@@ -53,6 +57,10 @@ export const storageService = {
 
   noteExists(noteId: string): boolean {
     return getNoteFile(noteId).exists;
+  },
+
+  hasPendingSave(noteId: string): boolean {
+    return noteWriteQueues.has(noteId);
   },
 
   async readNote(noteId: string): Promise<string> {
@@ -109,6 +117,29 @@ export const storageService = {
 
   deleteFileByUri(uri: string): void {
     const file = new File(uri);
+    if (file.exists) {
+      file.delete();
+    }
+  },
+
+  async copyAssetFromUri(sourceUri: string, targetFileName: string): Promise<{ size: number }> {
+    ensureVaultDirectories();
+    const source = new File(sourceUri);
+    const target = getAssetFile(targetFileName);
+    await source.copy(target, { overwrite: true });
+    return { size: target.size ?? 0 };
+  },
+
+  async readAssetBase64(fileName: string): Promise<string | null> {
+    const file = getAssetFile(fileName);
+    if (!file.exists) {
+      return null;
+    }
+    return await file.base64();
+  },
+
+  deleteAssetFile(fileName: string): void {
+    const file = getAssetFile(fileName);
     if (file.exists) {
       file.delete();
     }

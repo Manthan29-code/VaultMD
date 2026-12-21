@@ -16,6 +16,7 @@ interface UseVaultWebViewOptions {
   content: string;
   revision: number;
   theme: WebViewThemePayload;
+  assets?: Record<string, string>;
   onMessage?: (msg: WebViewToAppMessage) => void;
 }
 
@@ -29,6 +30,7 @@ export function useVaultWebView({
   content,
   revision,
   theme,
+  assets,
   onMessage,
 }: UseVaultWebViewOptions) {
   const webViewRef = useRef<WebView<object> | null>(null);
@@ -53,8 +55,8 @@ export function useVaultWebView({
       revision,
       content,
       theme,
+      assets,
     });
-    // Only reload on ready, noteId change, or explicit content/revision load from outside
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReady, noteId, revision]);
 

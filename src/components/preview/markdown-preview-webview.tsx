@@ -11,6 +11,9 @@ interface MarkdownPreviewWebViewProps {
   noteId: string;
   content: string;
   loadRevision: number;
+  assets?: Record<string, string>;
+  onToggleTask?: (line: number, checked: boolean) => void;
+  onOpenNoteHref?: (href: string) => void;
   onError?: (message: string) => void;
 }
 
@@ -18,6 +21,9 @@ export function MarkdownPreviewWebView({
   noteId,
   content,
   loadRevision,
+  assets,
+  onToggleTask,
+  onOpenNoteHref,
   onError,
 }: MarkdownPreviewWebViewProps) {
   const { webViewTheme, paperTheme } = useAppTheme();
@@ -25,15 +31,19 @@ export function MarkdownPreviewWebView({
 
   const handleBridgeMessage = useCallback(
     (msg: WebViewToAppMessage) => {
-      if (msg.type === 'openLink') {
-        if (/^(https?:|mailto:)/i.test(msg.href)) {
+      if (msg.type === 'toggleTask') {
+        onToggleTask?.(msg.line, msg.checked);
+      } else if (msg.type === 'openLink') {
+        if (/^(note:|note-title:)/i.test(msg.href)) {
+          onOpenNoteHref?.(msg.href);
+        } else if (/^(https?:|mailto:)/i.test(msg.href)) {
           setPendingExternalUrl(msg.href);
         }
       } else if (msg.type === 'error') {
         onError?.(msg.message);
       }
     },
-    [onError],
+    [onToggleTask, onOpenNoteHref, onError],
   );
 
   const { webViewRef, html, handleMessage } = useVaultWebView({
@@ -42,6 +52,7 @@ export function MarkdownPreviewWebView({
     content,
     revision: loadRevision,
     theme: webViewTheme,
+    assets,
     onMessage: handleBridgeMessage,
   });
 

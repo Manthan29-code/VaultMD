@@ -1,9 +1,8 @@
 import { FlashList } from '@shopify/flash-list';
-import { useFocusEffect, useIsFocused } from 'expo-router/react-navigation';
-import { router } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Appbar, FAB, Portal, Snackbar, useTheme } from 'react-native-paper';
+import { Appbar, Chip, FAB, Portal, Snackbar, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
@@ -13,6 +12,7 @@ import { NoteListItem } from '@/components/explorer/note-list-item';
 import { PinnedStrip } from '@/components/explorer/pinned-strip';
 import { VaultDrawer, type ExplorerLocation } from '@/components/explorer/vault-drawer';
 import type { FolderRow, NoteRow } from '@/db/schema';
+import type { TagCount } from '@/repositories';
 import {
   foldersService,
   importService,
@@ -20,6 +20,7 @@ import {
   subscribeVaultChanged,
   type FolderTreeNode,
 } from '@/services';
+import { spacing } from '@/theme';
 
 export function VaultExplorerScreen() {
   const theme = useTheme();
@@ -27,13 +28,17 @@ export function VaultExplorerScreen() {
   const isFocused = useIsFocused();
 
   const [selectedLocation, setSelectedLocation] = useState<ExplorerLocation>('all');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
 
   const [allNotes, setAllNotes] = useState<NoteRow[]>([]);
   const [pinnedNotes, setPinnedNotes] = useState<NoteRow[]>([]);
+  const [trashedCount, setTrashedCount] = useState(0);
   const [folders, setFolders] = useState<FolderRow[]>([]);
   const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
+  const [allTags, setAllTags] = useState<TagCount[]>([]);
+  const [noteTagMap, setNoteTagMap] = useState<Map<string, string[]>>(() => new Map());
 
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
 
@@ -47,13 +52,15 @@ export function VaultExplorerScreen() {
 
   const [renamingNote, setRenamingNote] = useState<NoteRow | null>(null);
   const [movingNote, setMovingNote] = useState<NoteRow | null>(null);
-  const [deletingNote, setDeletingNote] = useState<NoteRow | null>(null);
 
   const refreshVault = useCallback(() => {
     setAllNotes(notesService.listActive());
     setPinnedNotes(notesService.listPinned());
+    setTrashedCount(notesService.listTrashed().length);
     setFolders(foldersService.listAll());
     setFolderTree(foldersService.getTree());
+    setAllTags(notesService.listAllActiveTags());
+    setNoteTagMap(notesService.listNoteTagMap());
   }, []);
 
   useFocusEffect(
@@ -73,26 +80,29 @@ export function VaultExplorerScreen() {
   );
 
   const visibleNotes = useMemo(() => {
-    if (selectedLocation === 'all') {
-      return allNotes;
+    let base = allNotes;
+    if (selectedTag !== null) {
+      base = base.filter((n) => noteTagMap.get(n.id)?.includes(selectedTag));
+    } else if (selectedLocation === null) {
+      base = base.filter((n) => n.folderId === null);
+    } else if (selectedLocation !== 'all') {
+      base = base.filter((n) => n.folderId === selectedLocation);
     }
-    if (selectedLocation === null) {
-      return allNotes.filter((n) => n.folderId === null);
-    }
-    return allNotes.filter((n) => n.folderId === selectedLocation);
-  }, [allNotes, selectedLocation]);
+    return base;
+  }, [allNotes, selectedLocation, selectedTag, noteTagMap]);
 
   const activeFolderIdForCreate =
     selectedLocation === 'all' || selectedLocation === null ? null : selectedLocation;
 
   const headerTitle = useMemo(() => {
+    if (selectedTag !== null) return `#${selectedTag}`;
     if (selectedLocation === 'all') return 'All Notes';
     if (selectedLocation === null) return 'Root Notes';
     return folderNameById.get(selectedLocation) ?? 'Folder';
-  }, [selectedLocation, folderNameById]);
+  }, [selectedLocation, selectedTag, folderNameById]);
 
   const headerSubtitle = useMemo(() => {
-    if (selectedLocation === 'all' || selectedLocation === null) {
+    if (selectedTag !== null || selectedLocation === 'all' || selectedLocation === null) {
       return undefined;
     }
     const byId = new Map(folders.map((f) => [f.id, f]));
@@ -110,7 +120,7 @@ export function VaultExplorerScreen() {
 
     if (chain.length <= 1) return undefined;
     return chain.slice(0, -1).join(' / ');
-  }, [selectedLocation, folders]);
+  }, [selectedLocation, selectedTag, folders]);
 
   const handleCreateNote = useCallback(async () => {
     try {
@@ -147,6 +157,11 @@ export function VaultExplorerScreen() {
     notesService.setPinned(note.id, !note.pinned);
   }, []);
 
+  const handleTrashNote = useCallback(async (note: NoteRow) => {
+    await notesService.softDeleteNote(note.id);
+    setSnackbarMessage(`Moved "${note.title}" to Trash.`);
+  }, []);
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
@@ -157,11 +172,28 @@ export function VaultExplorerScreen() {
         />
         <Appbar.Content title={headerTitle} subtitle={headerSubtitle} />
         <Appbar.Action
+          icon="magnify"
+          onPress={() => router.push('/search')}
+          accessibilityLabel="Search notes"
+        />
+        <Appbar.Action
           icon="cog-outline"
           onPress={() => router.push('/settings')}
           accessibilityLabel="Open settings"
         />
       </Appbar.Header>
+
+      {selectedTag !== null ? (
+        <View style={styles.filterBanner}>
+          <Chip
+            icon="pound"
+            onClose={() => setSelectedTag(null)}
+            onPress={() => setSelectedTag(null)}
+          >
+            Filtering by #{selectedTag}
+          </Chip>
+        </View>
+      ) : null}
 
       <PinnedStrip
         notes={pinnedNotes}
@@ -173,7 +205,11 @@ export function VaultExplorerScreen() {
         <EmptyState
           isVaultEmpty={allNotes.length === 0}
           folderName={
-            selectedLocation === 'all' || selectedLocation === null ? undefined : headerTitle
+            selectedTag !== null
+              ? `#${selectedTag}`
+              : selectedLocation === 'all' || selectedLocation === null
+                ? undefined
+                : headerTitle
           }
           onCreateNote={handleCreateNote}
           onImport={handleImportNotes}
@@ -191,15 +227,17 @@ export function VaultExplorerScreen() {
               <NoteListItem
                 note={item}
                 folderName={
-                  selectedLocation === 'all' && item.folderId
+                  (selectedLocation === 'all' || selectedTag !== null) && item.folderId
                     ? folderNameById.get(item.folderId)
                     : undefined
                 }
+                tags={noteTagMap.get(item.id)}
                 onPress={openNote}
+                onPressTag={(tag) => setSelectedTag((prev) => (prev === tag ? null : tag))}
                 onTogglePin={togglePin}
                 onRename={setRenamingNote}
                 onMove={setMovingNote}
-                onDelete={setDeletingNote}
+                onDelete={(target) => void handleTrashNote(target)}
               />
             )}
           />
@@ -209,14 +247,19 @@ export function VaultExplorerScreen() {
       <VaultDrawer
         visible={drawerOpen}
         selectedLocation={selectedLocation}
+        selectedTag={selectedTag}
         totalNotesCount={allNotes.length}
+        trashedCount={trashedCount}
         folderTree={folderTree}
+        tags={allTags}
         onClose={() => setDrawerOpen(false)}
         onSelectLocation={setSelectedLocation}
+        onSelectTag={setSelectedTag}
         onCreateFolder={(parentId) => setCreateFolderParentId(parentId)}
         onRenameFolder={setRenamingFolder}
         onMoveFolder={setMovingFolder}
         onDeleteFolder={setDeletingFolder}
+        onOpenTrash={() => router.push('/trash')}
         onOpenSettings={() => router.push('/settings')}
       />
 
@@ -259,6 +302,7 @@ export function VaultExplorerScreen() {
         onDismiss={() => setCreateFolderParentId(undefined)}
         onConfirm={(name) => {
           const created = foldersService.createFolder(name, createFolderParentId ?? null);
+          setSelectedTag(null);
           setSelectedLocation(created.id);
         }}
       />
@@ -297,7 +341,7 @@ export function VaultExplorerScreen() {
       <ConfirmDialog
         visible={deletingFolder !== null}
         title="Delete folder?"
-        message={`Delete "${deletingFolder?.name ?? ''}" and its subfolders? Notes inside will be moved to Root.`}
+        message={`Delete "${deletingFolder?.name ?? ''}" and its subfolders? Notes inside will be moved to Trash.`}
         confirmLabel="Delete"
         destructive
         onDismiss={() => setDeletingFolder(null)}
@@ -307,6 +351,7 @@ export function VaultExplorerScreen() {
             setSelectedLocation('all');
           }
           foldersService.deleteFolder(deletingFolder.id);
+          setSnackbarMessage('Folder deleted and its notes moved to Trash.');
         }}
       />
 
@@ -337,20 +382,6 @@ export function VaultExplorerScreen() {
         }}
       />
 
-      <ConfirmDialog
-        visible={deletingNote !== null}
-        title="Delete note permanently?"
-        message={`"${deletingNote?.title ?? ''}" will be permanently removed from disk and database.`}
-        confirmLabel="Delete"
-        destructive
-        onDismiss={() => setDeletingNote(null)}
-        onConfirm={async () => {
-          if (deletingNote) {
-            await notesService.permanentDeleteNote(deletingNote.id);
-          }
-        }}
-      />
-
       <Snackbar
         visible={snackbarMessage !== null}
         onDismiss={() => setSnackbarMessage(null)}
@@ -368,5 +399,10 @@ const styles = StyleSheet.create({
   },
   listWrapper: {
     flex: 1,
+  },
+  filterBanner: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs,
   },
 });

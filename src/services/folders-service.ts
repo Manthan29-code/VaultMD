@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import type { FolderRow } from '@/db/schema';
-import { foldersRepo } from '@/repositories';
+import { foldersRepo, notesRepo } from '@/repositories';
 import { notifyVaultChanged } from './vault-events';
 
 export interface FolderTreeNode {
@@ -60,6 +60,36 @@ function isDescendant(
   }
 
   return false;
+}
+
+function collectSubtreeFolderIds(folders: FolderRow[], rootId: string): string[] {
+  const childrenByParent = new Map<string | null, string[]>();
+  for (const folder of folders) {
+    const key = folder.parentId ?? null;
+    const list = childrenByParent.get(key);
+    if (list) {
+      list.push(folder.id);
+    } else {
+      childrenByParent.set(key, [folder.id]);
+    }
+  }
+
+  const collected: string[] = [];
+  const queue = [rootId];
+  const seen = new Set<string>();
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    collected.push(current);
+    const children = childrenByParent.get(current) ?? [];
+    queue.push(...children);
+  }
+
+  return collected;
 }
 
 export const foldersService = {
@@ -165,6 +195,9 @@ export const foldersService = {
     if (!existing) {
       return;
     }
+    const all = foldersRepo.listAll();
+    const subtreeIds = collectSubtreeFolderIds(all, id);
+    notesRepo.softDeleteInFolders(subtreeIds, Date.now());
     foldersRepo.deleteById(id);
     notifyVaultChanged();
   },

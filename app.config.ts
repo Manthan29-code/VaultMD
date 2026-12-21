@@ -37,6 +37,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         enableFTS: true,
       },
     ],
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'VaultMD accesses your photos so you can embed images in your notes.',
+        cameraPermission: 'VaultMD uses your camera so you can capture and embed photos in your notes.',
+        microphonePermission: false,
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,

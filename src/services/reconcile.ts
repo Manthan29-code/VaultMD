@@ -1,5 +1,7 @@
 import { ensureUniqueTitle, extractTitleFromMarkdown } from '@/markdown/title';
 import { notesRepo, pendingDeletesRepo } from '@/repositories';
+import { indexerService } from './indexer';
+import { renameService } from './rename-service';
 import { storageService } from './storage';
 import { notifyVaultChanged } from './vault-events';
 
@@ -7,6 +9,7 @@ export interface ReconcileSummary {
   cleanedPendingDeletes: number;
   recoveredOrphans: number;
   flaggedMissingFiles: number;
+  resumedRenames: number;
 }
 
 export async function reconcileVaultOnStartup(): Promise<ReconcileSummary> {
@@ -62,6 +65,7 @@ export async function reconcileVaultOnStartup(): Promise<ReconcileSummary> {
         },
         content,
       );
+      indexerService.indexNote(id, title, titleKey, content);
       recoveredOrphans += 1;
     } catch {
       // Skip unreadable orphan file rather than crashing startup
@@ -82,7 +86,15 @@ export async function reconcileVaultOnStartup(): Promise<ReconcileSummary> {
     }
   }
 
-  if (cleanedPendingDeletes > 0 || recoveredOrphans > 0 || flaggedMissingFiles > 0) {
+  // 4. Resume any interrupted rename journals
+  const resumedRenames = await renameService.resumePendingRenames();
+
+  if (
+    cleanedPendingDeletes > 0 ||
+    recoveredOrphans > 0 ||
+    flaggedMissingFiles > 0 ||
+    resumedRenames > 0
+  ) {
     notifyVaultChanged();
   }
 
@@ -90,5 +102,6 @@ export async function reconcileVaultOnStartup(): Promise<ReconcileSummary> {
     cleanedPendingDeletes,
     recoveredOrphans,
     flaggedMissingFiles,
+    resumedRenames,
   };
 }

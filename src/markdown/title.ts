@@ -1,3 +1,5 @@
+import { parseFrontmatter } from './frontmatter';
+
 export function normalizeTitleKey(title: string): string {
   return title.trim().toLowerCase();
 }
@@ -7,35 +9,12 @@ export function stripFileExtension(fileName: string): string {
 }
 
 export function extractFrontmatterTitle(content: string): string | null {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-  if (!match) {
-    return null;
-  }
-
-  const lines = match[1].split(/\r?\n/);
-  for (const line of lines) {
-    const titleMatch = line.match(/^\s*title\s*:\s*(.+?)\s*$/);
-    if (!titleMatch) {
-      continue;
-    }
-
-    let raw = titleMatch[1].trim();
-    if (
-      (raw.startsWith('"') && raw.endsWith('"')) ||
-      (raw.startsWith("'") && raw.endsWith("'"))
-    ) {
-      raw = raw.slice(1, -1).trim();
-    }
-    if (raw.length > 0) {
-      return raw;
-    }
-  }
-  return null;
+  return parseFrontmatter(content).title;
 }
 
 export function extractFirstH1(content: string): string | null {
-  const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
-  const lines = withoutFrontmatter.split(/\r?\n/);
+  const { body } = parseFrontmatter(content);
+  const lines = body.split(/\r?\n/);
   let inFence = false;
 
   for (const line of lines) {

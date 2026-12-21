@@ -1,7 +1,18 @@
 import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import {
+  findNext,
+  findPrevious,
+  getSearchQuery,
+  openSearchPanel,
+  replaceAll,
+  replaceNext,
+  search,
+  SearchQuery,
+  searchKeymap,
+  setSearchQuery,
+} from '@codemirror/search';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
@@ -31,6 +42,15 @@ interface IncomingMessage {
   theme?: WebViewTheme;
   line?: number;
   text?: string;
+  mode?: 'text' | 'wrap' | 'linePrefix' | 'cycleHeading' | 'replaceRange';
+  prefix?: string;
+  suffix?: string;
+  placeholder?: string;
+  from?: number;
+  to?: number;
+  action?: 'open' | 'query' | 'next' | 'prev' | 'replace' | 'replaceAll' | 'clear';
+  query?: string;
+  replace?: string;
 }
 
 declare global {
@@ -44,6 +64,7 @@ declare global {
 let currentNoteId = '';
 let currentRevision = 0;
 let suppressChange = false;
+let lastSuggestOpen = false;
 
 const themeCompartment = new Compartment();
 
@@ -107,6 +128,14 @@ function buildCmTheme(theme: WebViewTheme) {
         color: theme.text,
         borderBottom: `1px solid ${theme.outlineVariant}`,
       },
+      '.cm-searchMatch': {
+        backgroundColor: theme.primaryContainer,
+        outline: `1px solid ${theme.primary}`,
+      },
+      '.cm-searchMatch.cm-searchMatch-selected': {
+        backgroundColor: theme.primary,
+        color: theme.onPrimary,
+      },
     },
     { dark: theme.isDark },
   );
@@ -155,6 +184,87 @@ if (!rootEl) {
 
 applyRootCssVars(initialTheme);
 
+function checkWikilinkSuggest(editorView: EditorView) {
+  const sel = editorView.state.selection.main;
+  if (!sel.empty) {
+    if (lastSuggestOpen) {
+      lastSuggestOpen = false;
+      postToApp({
+        type: 'wikilinkSuggest',
+        noteId: currentNoteId,
+        revision: currentRevision,
+        query: null,
+        from: 0,
+        to: 0,
+      });
+    }
+    return;
+  }
+
+  const line = editorView.state.doc.lineAt(sel.from);
+  const before = line.text.slice(0, sel.from - line.from);
+  const match = before.match(/\[\[([^[\]\n|]*)$/);
+  if (match && match.index !== undefined) {
+    lastSuggestOpen = true;
+    postToApp({
+      type: 'wikilinkSuggest',
+      noteId: currentNoteId,
+      revision: currentRevision,
+      query: match[1],
+      from: line.from + match.index,
+      to: sel.from,
+    });
+  } else if (lastSuggestOpen) {
+    lastSuggestOpen = false;
+    postToApp({
+      type: 'wikilinkSuggest',
+      noteId: currentNoteId,
+      revision: currentRevision,
+      query: null,
+      from: 0,
+      to: 0,
+    });
+  }
+}
+
+function reportFindResults(editorView: EditorView) {
+  const query = getSearchQuery(editorView.state);
+  if (!query.search) {
+    postToApp({
+      type: 'findResults',
+      noteId: currentNoteId,
+      revision: currentRevision,
+      count: 0,
+      current: 0,
+    });
+    return;
+  }
+
+  const sel = editorView.state.selection.main;
+  let count = 0;
+  let current = 0;
+  const cursor = query.getCursor(editorView.state.doc);
+  let next = cursor.next();
+  while (!next.done) {
+    count += 1;
+    if (next.value.from === sel.from && next.value.to === sel.to) {
+      current = count;
+    } else if (current === 0 && next.value.from >= sel.from) {
+      current = count;
+    }
+    if (count >= 2000) break;
+    next = cursor.next();
+  }
+
+  postToApp({
+    type: 'findResults',
+    noteId: currentNoteId,
+    revision: currentRevision,
+    count,
+    current,
+  });
+}
+
 const view = new EditorView({
   state: EditorState.create({
     doc: '',
@@ -167,21 +277,153 @@ const view = new EditorView({
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
       themeCompartment.of(buildCmTheme(initialTheme)),
       EditorView.updateListener.of((update) => {
-        if (!update.docChanged || suppressChange) {
-          return;
+        if (update.docChanged && !suppressChange) {
+          currentRevision += 1;
+          postToApp({
+            type: 'changed',
+            noteId: currentNoteId,
+            revision: currentRevision,
+            content: update.state.doc.toString(),
+          });
         }
-        currentRevision += 1;
-        postToApp({
-          type: 'changed',
-          noteId: currentNoteId,
-          revision: currentRevision,
-          content: update.state.doc.toString(),
-        });
+        if ((update.docChanged || update.selectionSet) && !suppressChange) {
+          checkWikilinkSuggest(update.view);
+        }
       }),
     ],
   }),
   parent: rootEl,
 });
+
+function handleInsert(msg: IncomingMessage) {
+  const sel = view.state.selection.main;
+  const mode = msg.mode ?? 'text';
+
+  if (mode === 'replaceRange' && typeof msg.from === 'number' && typeof msg.to === 'number') {
+    const insertText = msg.text ?? '';
+    const clampedFrom = Math.max(0, Math.min(msg.from, view.state.doc.length));
+    const clampedTo = Math.max(clampedFrom, Math.min(msg.to, view.state.doc.length));
+    view.dispatch({
+      changes: { from: clampedFrom, to: clampedTo, insert: insertText },
+      selection: { anchor: clampedFrom + insertText.length },
+    });
+    view.focus();
+    return;
+  }
+
+  if (mode === 'wrap') {
+    const prefix = msg.prefix ?? '';
+    const suffix = msg.suffix ?? prefix;
+    if (!sel.empty) {
+      const selected = view.state.sliceDoc(sel.from, sel.to);
+      const wrapped = `${prefix}${selected}${suffix}`;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: wrapped },
+        selection: {
+          anchor: sel.from + prefix.length,
+          head: sel.from + prefix.length + selected.length,
+        },
+      });
+    } else {
+      const ph = msg.placeholder ?? '';
+      const inserted = `${prefix}${ph}${suffix}`;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: inserted },
+        selection: {
+          anchor: sel.from + prefix.length,
+          head: sel.from + prefix.length + ph.length,
+        },
+      });
+    }
+    view.focus();
+    return;
+  }
+
+  if (mode === 'linePrefix') {
+    const prefix = msg.prefix ?? '';
+    const line = view.state.doc.lineAt(sel.from);
+    if (line.text.startsWith(prefix)) {
+      view.dispatch({
+        changes: { from: line.from, to: line.from + prefix.length, insert: '' },
+      });
+    } else {
+      view.dispatch({
+        changes: { from: line.from, to: line.from, insert: prefix },
+        selection: { anchor: sel.from + prefix.length },
+      });
+    }
+    view.focus();
+    return;
+  }
+
+  if (mode === 'cycleHeading') {
+    const line = view.state.doc.lineAt(sel.from);
+    const hMatch = line.text.match(/^(#{1,3})\s+/);
+    let nextPrefix = '# ';
+    let removeLen = 0;
+    if (hMatch) {
+      removeLen = hMatch[0].length;
+      if (hMatch[1].length === 1) nextPrefix = '## ';
+      else if (hMatch[1].length === 2) nextPrefix = '### ';
+      else nextPrefix = '';
+    }
+    view.dispatch({
+      changes: { from: line.from, to: line.from + removeLen, insert: nextPrefix },
+      selection: { anchor: line.from + nextPrefix.length },
+    });
+    view.focus();
+    return;
+  }
+
+  if (typeof msg.text === 'string') {
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: msg.text },
+      selection: { anchor: sel.from + msg.text.length },
+    });
+    view.focus();
+  }
+}
+
+function handleFind(msg: IncomingMessage) {
+  const action = msg.action ?? 'open';
+  if (action === 'open') {
+    openSearchPanel(view);
+    return;
+  }
+  if (action === 'clear') {
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: '' })) });
+    reportFindResults(view);
+    return;
+  }
+
+  const prev = getSearchQuery(view.state);
+  const nextQuery = new SearchQuery({
+    search: msg.query !== undefined ? msg.query : prev.search,
+    replace: msg.replace !== undefined ? msg.replace : prev.replace,
+    caseSensitive: false,
+  });
+
+  if (action === 'query') {
+    view.dispatch({ effects: setSearchQuery.of(nextQuery) });
+    if (nextQuery.search) {
+      findNext(view);
+    }
+    reportFindResults(view);
+    return;
+  }
+
+  view.dispatch({ effects: setSearchQuery.of(nextQuery) });
+  if (action === 'next') {
+    findNext(view);
+  } else if (action === 'prev') {
+    findPrevious(view);
+  } else if (action === 'replace') {
+    replaceNext(view);
+  } else if (action === 'replaceAll') {
+    replaceAll(view);
+  }
+  reportFindResults(view);
+}
 
 function handleMessage(rawData: unknown) {
   if (typeof rawData !== 'string') return;
@@ -212,6 +454,7 @@ function handleMessage(rawData: unknown) {
         },
       });
       suppressChange = false;
+      lastSuggestOpen = false;
       break;
     }
     case 'setTheme': {
@@ -224,13 +467,7 @@ function handleMessage(rawData: unknown) {
       break;
     }
     case 'insert': {
-      if (typeof msg.text !== 'string') break;
-      const sel = view.state.selection.main;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: msg.text },
-        selection: { anchor: sel.from + msg.text.length },
-      });
-      view.focus();
+      handleInsert(msg);
       break;
     }
     case 'undo': {
@@ -242,7 +479,7 @@ function handleMessage(rawData: unknown) {
       break;
     }
     case 'find': {
-      openSearchPanel(view);
+      handleFind(msg);
       break;
     }
     case 'scrollToHeading': {

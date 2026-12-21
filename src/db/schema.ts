@@ -104,7 +104,20 @@ export const pendingDeletes = sqliteTable('pending_deletes', {
   createdAt: integer('created_at').notNull(),
 });
 
+export const renameJournal = sqliteTable('rename_journal', {
+  id: text('id').primaryKey(),
+  noteId: text('note_id')
+    .notNull()
+    .references(() => notes.id, { onDelete: 'cascade' }),
+  oldTitle: text('old_title').notNull(),
+  newTitle: text('new_title').notNull(),
+  pendingSourceIds: text('pending_source_ids').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
 export type FolderRow = typeof folders.$inferSelect;
 export type NewFolderRow = typeof folders.$inferInsert;
 export type NoteRow = typeof notes.$inferSelect;
 export type NewNoteRow = typeof notes.$inferInsert;
+export type AssetRow = typeof assets.$inferSelect;
+export type RenameJournalRow = typeof renameJournal.$inferSelect;

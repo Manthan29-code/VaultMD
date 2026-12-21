@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   Divider,
   Icon,
@@ -16,7 +16,9 @@ import { radius, spacing } from '@/theme';
 interface NoteListItemProps {
   note: NoteRow;
   folderName?: string;
+  tags?: string[];
   onPress: (note: NoteRow) => void;
+  onPressTag?: (tag: string) => void;
   onTogglePin: (note: NoteRow) => void;
   onRename: (note: NoteRow) => void;
   onMove: (note: NoteRow) => void;
@@ -38,7 +40,9 @@ function formatUpdatedAt(timestamp: number): string {
 export function NoteListItem({
   note,
   folderName,
+  tags,
   onPress,
+  onPressTag,
   onTogglePin,
   onRename,
   onMove,
@@ -109,6 +113,33 @@ export function NoteListItem({
                 </Text>
               ) : null}
             </View>
+
+            {tags && tags.length > 0 ? (
+              <View style={styles.tagsRow}>
+                {tags.slice(0, 5).map((tag) => (
+                  <Pressable
+                    key={tag}
+                    onPress={() => onPressTag?.(tag)}
+                    style={[
+                      styles.tagPill,
+                      { backgroundColor: theme.colors.secondaryContainer },
+                    ]}
+                  >
+                    <Text
+                      variant="labelSmall"
+                      style={{ color: theme.colors.onSecondaryContainer }}
+                    >
+                      #{tag}
+                    </Text>
+                  </Pressable>
+                ))}
+                {tags.length > 5 ? (
+                  <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    +{tags.length - 5}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
 
           <Menu
@@ -150,7 +181,7 @@ export function NoteListItem({
             <Divider />
             <Menu.Item
               leadingIcon="delete-outline"
-              title="Delete permanently"
+              title="Move to Trash"
               onPress={() => {
                 setMenuVisible(false);
                 onDelete(note);
@@ -206,5 +237,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radius.sm,
+  },
+  tagsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  tagPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
   },
 });

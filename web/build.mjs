@@ -118,6 +118,31 @@ const PREVIEW_CSS = `
     padding-left: 1.5em;
   }
   li + li { margin-top: 0.25em; }
+  li.task-list-item {
+    list-style: none;
+    margin-left: -1.35em;
+  }
+  .task-checkbox {
+    width: 17px;
+    height: 17px;
+    vertical-align: -2px;
+    margin-right: 6px;
+    accent-color: var(--primary);
+  }
+  a.wikilink {
+    color: var(--primary);
+    text-decoration: none;
+    background: var(--primary-container);
+    padding: 1px 6px;
+    border-radius: 6px;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 10px;
+    display: block;
+    margin: 0.75em 0;
+  }
   .remote-img-placeholder {
     display: inline-block;
     padding: 8px 12px;

@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Divider, List, RadioButton, Text, useTheme } from 'react-native-paper';
+import { Appbar, Divider, List, RadioButton, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ConfirmDialog } from '@/components/common/confirm-dialog';
+import { assetsService, type UnusedAssetsPreview } from '@/services';
 import { spacing, useAppTheme, type ThemePreference } from '@/theme';
 
 const THEME_OPTIONS: { value: ThemePreference; title: string; description: string }[] = [
@@ -28,10 +30,28 @@ const THEME_OPTIONS: { value: ThemePreference; title: string; description: strin
   },
 ];
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function SettingsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { preference, resolvedMode, setPreference } = useAppTheme();
+
+  const [unusedPreview, setUnusedPreview] = useState<UnusedAssetsPreview | null>(null);
+  const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+
+  const handleCheckUnusedImages = async () => {
+    const preview = await assetsService.previewUnusedImages();
+    if (preview.count === 0) {
+      setSnackbarMessage('No unused images to clean.');
+      return;
+    }
+    setUnusedPreview(preview);
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -69,6 +89,12 @@ export function SettingsScreen() {
         <List.Section>
           <List.Subheader>Vault Storage & Privacy</List.Subheader>
           <List.Item
+            title="Clean Unused Images"
+            description="Remove images not referenced by active or trashed notes"
+            left={(props) => <List.Icon {...props} icon="image-remove-outline" />}
+            onPress={() => void handleCheckUnusedImages()}
+          />
+          <List.Item
             title="Active Theme Mode"
             description={resolvedMode.toUpperCase()}
             left={(props) => <List.Icon {...props} icon="palette-outline" />}
@@ -89,9 +115,34 @@ export function SettingsScreen() {
           variant="bodySmall"
           style={[styles.footerNote, { color: theme.colors.onSurfaceVariant }]}
         >
-          VaultMD • Foundation Release (Part 1)
+          VaultMD • Editing & Knowledge Features (Part 2)
         </Text>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={unusedPreview !== null}
+        title="Clean Unused Images?"
+        message={`Found ${unusedPreview?.count ?? 0} unused ${
+          unusedPreview?.count === 1 ? 'image' : 'images'
+        } (${formatBytes(unusedPreview?.totalBytes ?? 0)}). Images referenced by trashed notes are kept.`}
+        confirmLabel="Clean"
+        destructive
+        onDismiss={() => setUnusedPreview(null)}
+        onConfirm={async () => {
+          const result = await assetsService.cleanUnusedImages();
+          setSnackbarMessage(
+            `Removed ${result.deletedCount} unused images (${formatBytes(result.freedBytes)} freed).`,
+          );
+        }}
+      />
+
+      <Snackbar
+        visible={snackbarMessage !== null}
+        onDismiss={() => setSnackbarMessage(null)}
+        duration={3000}
+      >
+        {snackbarMessage ?? ''}
+      </Snackbar>
     </View>
   );
 }

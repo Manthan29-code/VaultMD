@@ -13,6 +13,7 @@ export type AppToWebViewMessage =
       revision: number;
       content: string;
       theme?: WebViewThemePayload;
+      assets?: Record<string, string>;
     }
   | {
       type: 'setTheme';
@@ -30,7 +31,13 @@ export type AppToWebViewMessage =
       type: 'insert';
       noteId: string;
       revision: number;
-      text: string;
+      text?: string;
+      mode?: 'text' | 'wrap' | 'linePrefix' | 'cycleHeading' | 'replaceRange';
+      prefix?: string;
+      suffix?: string;
+      placeholder?: string;
+      from?: number;
+      to?: number;
     }
   | {
       type: 'undo';
@@ -46,7 +53,9 @@ export type AppToWebViewMessage =
       type: 'find';
       noteId: string;
       revision: number;
+      action?: 'open' | 'query' | 'next' | 'prev' | 'replace' | 'replaceAll' | 'clear';
       query?: string;
+      replace?: string;
     };
 
 export type WebViewToAppMessage =
@@ -95,6 +104,21 @@ export type WebViewToAppMessage =
       headings: HeadingItem[];
     }
   | {
+      type: 'findResults';
+      noteId: string;
+      revision: number;
+      count: number;
+      current: number;
+    }
+  | {
+      type: 'wikilinkSuggest';
+      noteId: string;
+      revision: number;
+      query: string | null;
+      from: number;
+      to: number;
+    }
+  | {
       type: 'renderDone';
       noteId: string;
       revision: number;
@@ -114,6 +138,8 @@ const VALID_WEBVIEW_MESSAGE_TYPES = new Set([
   'openDiagram',
   'copyCode',
   'headings',
+  'findResults',
+  'wikilinkSuggest',
   'renderDone',
   'error',
 ]);
@@ -202,6 +228,33 @@ export function parseWebViewMessage(raw: string): WebViewToAppMessage | null {
           noteId: candidate.noteId,
           revision: candidate.revision,
           headings: candidate.headings as HeadingItem[],
+        };
+      case 'findResults':
+        if (typeof candidate.count !== 'number' || typeof candidate.current !== 'number') {
+          return null;
+        }
+        return {
+          type: 'findResults',
+          noteId: candidate.noteId,
+          revision: candidate.revision,
+          count: candidate.count,
+          current: candidate.current,
+        };
+      case 'wikilinkSuggest':
+        if (
+          (candidate.query !== null && typeof candidate.query !== 'string') ||
+          typeof candidate.from !== 'number' ||
+          typeof candidate.to !== 'number'
+        ) {
+          return null;
+        }
+        return {
+          type: 'wikilinkSuggest',
+          noteId: candidate.noteId,
+          revision: candidate.revision,
+          query: candidate.query,
+          from: candidate.from,
+          to: candidate.to,
         };
       case 'error':
         if (typeof candidate.message !== 'string') return null;

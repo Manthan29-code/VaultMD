@@ -33,4 +33,38 @@ describe('bridge/messages', () => {
     expect(isStaleWebViewMessage(msg, 'n2', 1)).toBe(true);
     expect(isStaleWebViewMessage(msg, 'n1', 2)).toBe(false);
   });
+
+  it('parses findResults and wikilinkSuggest messages', () => {
+    expect(
+      parseWebViewMessage(
+        JSON.stringify({ type: 'findResults', noteId: 'n1', revision: 4, count: 5, current: 2 }),
+      ),
+    ).toEqual({
+      type: 'findResults',
+      noteId: 'n1',
+      revision: 4,
+      count: 5,
+      current: 2,
+    });
+
+    expect(
+      parseWebViewMessage(
+        JSON.stringify({
+          type: 'wikilinkSuggest',
+          noteId: 'n1',
+          revision: 4,
+          query: 'arc',
+          from: 10,
+          to: 15,
+        }),
+      ),
+    ).toEqual({
+      type: 'wikilinkSuggest',
+      noteId: 'n1',
+      revision: 4,
+      query: 'arc',
+      from: 10,
+      to: 15,
+    });
+  });
 });

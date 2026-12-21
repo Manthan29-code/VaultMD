@@ -20,6 +20,7 @@ import {
 } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FolderRow } from '@/db/schema';
+import type { TagCount } from '@/repositories';
 import type { FolderTreeNode } from '@/services';
 import { motion, radius, spacing } from '@/theme';
 
@@ -28,14 +29,19 @@ export type ExplorerLocation = 'all' | string | null;
 interface VaultDrawerProps {
   visible: boolean;
   selectedLocation: ExplorerLocation;
+  selectedTag: string | null;
   totalNotesCount: number;
+  trashedCount: number;
   folderTree: FolderTreeNode[];
+  tags: TagCount[];
   onClose: () => void;
   onSelectLocation: (location: ExplorerLocation) => void;
+  onSelectTag: (tag: string | null) => void;
   onCreateFolder: (parentId: string | null) => void;
   onRenameFolder: (folder: FolderRow) => void;
   onMoveFolder: (folder: FolderRow) => void;
   onDeleteFolder: (folder: FolderRow) => void;
+  onOpenTrash: () => void;
   onOpenSettings: () => void;
 }
 
@@ -196,14 +202,19 @@ function FolderNodeItem({
 export function VaultDrawer({
   visible,
   selectedLocation,
+  selectedTag,
   totalNotesCount,
+  trashedCount,
   folderTree,
+  tags,
   onClose,
   onSelectLocation,
+  onSelectTag,
   onCreateFolder,
   onRenameFolder,
   onMoveFolder,
   onDeleteFolder,
+  onOpenTrash,
   onOpenSettings,
 }: VaultDrawerProps) {
   const theme = useTheme();
@@ -272,8 +283,18 @@ export function VaultDrawer({
     });
   };
 
-  const handleSelect = (loc: ExplorerLocation) => {
-    animateAndClose(() => onSelectLocation(loc));
+  const handleSelectLocation = (loc: ExplorerLocation) => {
+    animateAndClose(() => {
+      onSelectTag(null);
+      onSelectLocation(loc);
+    });
+  };
+
+  const handleSelectTag = (tag: string) => {
+    animateAndClose(() => {
+      onSelectLocation('all');
+      onSelectTag(selectedTag === tag ? null : tag);
+    });
   };
 
   return (
@@ -333,11 +354,12 @@ export function VaultDrawer({
               <TouchableRipple
                 style={[
                   styles.navPill,
-                  selectedLocation === 'all' && {
-                    backgroundColor: theme.colors.secondaryContainer,
-                  },
+                  selectedLocation === 'all' &&
+                    selectedTag === null && {
+                      backgroundColor: theme.colors.secondaryContainer,
+                    },
                 ]}
-                onPress={() => handleSelect('all')}
+                onPress={() => handleSelectLocation('all')}
                 borderless
               >
                 <View style={styles.navPillInner}>
@@ -345,7 +367,7 @@ export function VaultDrawer({
                     source="note-multiple-outline"
                     size={20}
                     color={
-                      selectedLocation === 'all'
+                      selectedLocation === 'all' && selectedTag === null
                         ? theme.colors.onSecondaryContainer
                         : theme.colors.onSurfaceVariant
                     }
@@ -354,7 +376,7 @@ export function VaultDrawer({
                     variant="labelLarge"
                     style={{
                       color:
-                        selectedLocation === 'all'
+                        selectedLocation === 'all' && selectedTag === null
                           ? theme.colors.onSecondaryContainer
                           : theme.colors.onSurface,
                     }}
@@ -367,11 +389,12 @@ export function VaultDrawer({
               <TouchableRipple
                 style={[
                   styles.navPill,
-                  selectedLocation === null && {
-                    backgroundColor: theme.colors.secondaryContainer,
-                  },
+                  selectedLocation === null &&
+                    selectedTag === null && {
+                      backgroundColor: theme.colors.secondaryContainer,
+                    },
                 ]}
-                onPress={() => handleSelect(null)}
+                onPress={() => handleSelectLocation(null)}
                 borderless
               >
                 <View style={styles.navPillInner}>
@@ -379,7 +402,7 @@ export function VaultDrawer({
                     source="home-outline"
                     size={20}
                     color={
-                      selectedLocation === null
+                      selectedLocation === null && selectedTag === null
                         ? theme.colors.onSecondaryContainer
                         : theme.colors.onSurfaceVariant
                     }
@@ -388,7 +411,7 @@ export function VaultDrawer({
                     variant="labelLarge"
                     style={{
                       color:
-                        selectedLocation === null
+                        selectedLocation === null && selectedTag === null
                           ? theme.colors.onSecondaryContainer
                           : theme.colors.onSurface,
                     }}
@@ -428,10 +451,10 @@ export function VaultDrawer({
                     key={node.folder.id}
                     node={node}
                     depth={0}
-                    selectedLocation={selectedLocation}
+                    selectedLocation={selectedTag === null ? selectedLocation : '__none__'}
                     expandedIds={expandedIds}
                     onToggleExpand={toggleExpand}
-                    onSelectFolder={(id) => handleSelect(id)}
+                    onSelectFolder={(id) => handleSelectLocation(id)}
                     onCreateSubfolder={(parentId) => {
                       setExpandedIds((prev) => new Set(prev).add(parentId));
                       onCreateFolder(parentId);
@@ -442,15 +465,90 @@ export function VaultDrawer({
                   />
                 ))
               )}
+
+              {tags.length > 0 ? (
+                <>
+                  <Divider style={styles.divider} />
+                  <View style={styles.sectionHeader}>
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: theme.colors.onSurfaceVariant, fontWeight: '600' }}
+                    >
+                      TAGS
+                    </Text>
+                  </View>
+                  {tags.map((item) => {
+                    const isTagSelected = selectedTag === item.name;
+                    return (
+                      <TouchableRipple
+                        key={item.name}
+                        style={[
+                          styles.navPill,
+                          isTagSelected && {
+                            backgroundColor: theme.colors.secondaryContainer,
+                          },
+                        ]}
+                        onPress={() => handleSelectTag(item.name)}
+                        borderless
+                      >
+                        <View style={styles.tagRow}>
+                          <View style={styles.navPillInner}>
+                            <Icon
+                              source="pound"
+                              size={18}
+                              color={
+                                isTagSelected
+                                  ? theme.colors.onSecondaryContainer
+                                  : theme.colors.onSurfaceVariant
+                              }
+                            />
+                            <Text
+                              variant="labelLarge"
+                              style={{
+                                color: isTagSelected
+                                  ? theme.colors.onSecondaryContainer
+                                  : theme.colors.onSurface,
+                              }}
+                            >
+                              {item.name}
+                            </Text>
+                          </View>
+                          <Text
+                            variant="labelSmall"
+                            style={{ color: theme.colors.onSurfaceVariant }}
+                          >
+                            {item.count}
+                          </Text>
+                        </View>
+                      </TouchableRipple>
+                    );
+                  })}
+                </>
+              ) : null}
             </ScrollView>
 
             <Divider style={styles.divider} />
             <TouchableRipple
               style={styles.navPill}
-              onPress={() => {
-                onClose();
-                onOpenSettings();
-              }}
+              onPress={() => animateAndClose(onOpenTrash)}
+              borderless
+            >
+              <View style={styles.tagRow}>
+                <View style={styles.navPillInner}>
+                  <Icon source="delete-outline" size={20} color={theme.colors.onSurfaceVariant} />
+                  <Text variant="labelLarge">Trash</Text>
+                </View>
+                {trashedCount > 0 ? (
+                  <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {trashedCount}
+                  </Text>
+                ) : null}
+              </View>
+            </TouchableRipple>
+
+            <TouchableRipple
+              style={styles.navPill}
+              onPress={() => animateAndClose(onOpenSettings)}
               borderless
             >
               <View style={styles.navPillInner}>
@@ -503,12 +601,17 @@ const styles = StyleSheet.create({
   navPill: {
     borderRadius: radius.full,
     paddingHorizontal: spacing.md,
-    paddingVertical: 12,
+    paddingVertical: 11,
   },
   navPillInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   divider: {
     marginVertical: spacing.sm,
@@ -518,6 +621,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingLeft: spacing.md,
+    minHeight: 36,
   },
   emptyFoldersText: {
     paddingHorizontal: spacing.md,

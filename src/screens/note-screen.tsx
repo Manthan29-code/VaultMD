@@ -1,24 +1,40 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
-import { router } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import {
   ActivityIndicator,
   Appbar,
   Button,
   Chip,
+  Dialog,
   Divider,
+  List,
   Menu,
+  Portal,
   Snackbar,
   Text,
   useTheme,
 } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
 import { TextInputDialog } from '@/components/common/text-input-dialog';
-import { MarkdownEditorWebView } from '@/components/editor/markdown-editor-webview';
+import { EditorToolbar, type EditorToolbarAction } from '@/components/editor/editor-toolbar';
+import { FindReplaceBar } from '@/components/editor/find-replace-bar';
+import {
+  MarkdownEditorWebView,
+  type MarkdownEditorHandle,
+} from '@/components/editor/markdown-editor-webview';
+import { NoteLinkPickerDialog } from '@/components/editor/note-link-picker-dialog';
 import { MarkdownPreviewWebView } from '@/components/preview/markdown-preview-webview';
 import type { NoteRow } from '@/db/schema';
-import { foldersService, notesService, type FolderTreeNode } from '@/services';
+import {
+  assetsService,
+  foldersService,
+  notesService,
+  PermissionDeniedError,
+  type FolderTreeNode,
+} from '@/services';
 import { spacing } from '@/theme';
 
 const AUTOSAVE_DEBOUNCE_MS = 500;
@@ -32,6 +48,8 @@ interface NoteScreenProps {
 
 export function NoteScreen({ noteId }: NoteScreenProps) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const editorRef = useRef<MarkdownEditorHandle | null>(null);
 
   const [note, setNote] = useState<NoteRow | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,12 +59,37 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [loadRevision, setLoadRevision] = useState(1);
   const [initialViewContent, setInitialViewContent] = useState('');
+  const [previewAssets, setPreviewAssets] = useState<Record<string, string>>({});
+
+  const [noteTags, setNoteTags] = useState<string[]>([]);
+  const [backlinks, setBacklinks] = useState<NoteRow[]>([]);
+  const [allActiveNotes, setAllActiveNotes] = useState<NoteRow[]>([]);
 
   const [menuVisible, setMenuVisible] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [trashConfirmOpen, setTrashConfirmOpen] = useState(false);
+  const [backlinksOpen, setBacklinksOpen] = useState(false);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [imageMenuOpen, setImageMenuOpen] = useState(false);
+  const [permissionMessage, setPermissionMessage] = useState<string | null>(null);
+  const [pendingCreateTitle, setPendingCreateTitle] = useState<string | null>(null);
   const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+
+  // Find & Replace state
+  const [findBarVisible, setFindBarVisible] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceText, setReplaceText] = useState('');
+  const [findCount, setFindCount] = useState(0);
+  const [findCurrent, setFindCurrent] = useState(0);
+
+  // Wikilink autocomplete state
+  const [wikilinkQuery, setWikilinkQuery] = useState<string | null>(null);
+  const [wikilinkRange, setWikilinkRange] = useState<{ from: number; to: number }>({
+    from: 0,
+    to: 0,
+  });
 
   const draftRef = useRef('');
   const dirtyRef = useRef(false);
@@ -58,6 +101,12 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
       debounceRef.current = null;
     }
   }, []);
+
+  const refreshMetadata = useCallback(() => {
+    setNoteTags(notesService.getTagsForNote(noteId));
+    setBacklinks(notesService.getBacklinks(noteId));
+    setAllActiveNotes(notesService.listActive());
+  }, [noteId]);
 
   const flushSave = useCallback(async () => {
     clearDebounce();
@@ -72,12 +121,13 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     try {
       await notesService.saveContent(noteId, contentToSave);
       setSaveState(dirtyRef.current ? 'unsaved' : 'saved');
+      refreshMetadata();
     } catch (err) {
       dirtyRef.current = true;
       setSaveState('error');
       setSnackbarMessage(err instanceof Error ? err.message : 'Failed to save note.');
     }
-  }, [clearDebounce, noteId]);
+  }, [clearDebounce, noteId, refreshMetadata]);
 
   const loadNoteAsync = useCallback(async () => {
     const row = notesService.getById(noteId);
@@ -89,11 +139,14 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
 
     setNote(row);
     setFolderTree(foldersService.getTree());
+    refreshMetadata();
 
     try {
       const content = await notesService.readContent(noteId);
+      const resolvedAssets = await assetsService.resolveAssetsForContent(content);
       draftRef.current = content;
       dirtyRef.current = false;
+      setPreviewAssets(resolvedAssets);
       setInitialViewContent(content);
       setLoadRevision((rev) => rev + 1);
       setSaveState('saved');
@@ -103,7 +156,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     } finally {
       setLoading(false);
     }
-  }, [noteId]);
+  }, [noteId, refreshMetadata]);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,12 +176,15 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
 
     notesService
       .readContent(noteId)
-      .then((content) => {
+      .then(async (content) => {
+        const resolvedAssets = await assetsService.resolveAssetsForContent(content);
         if (cancelled) return;
         setNote(row);
         setFolderTree(foldersService.getTree());
+        refreshMetadata();
         draftRef.current = content;
         dirtyRef.current = false;
+        setPreviewAssets(resolvedAssets);
         setInitialViewContent(content);
         setLoadRevision((rev) => rev + 1);
         setSaveState('saved');
@@ -138,6 +194,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
         if (cancelled) return;
         setNote(row);
         setFolderTree(foldersService.getTree());
+        refreshMetadata();
         setMissingError(true);
       })
       .finally(() => {
@@ -149,7 +206,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, [noteId]);
+  }, [noteId, refreshMetadata]);
 
   // Flush pending autosave on backgrounding
   useEffect(() => {
@@ -166,10 +223,11 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
   // Flush pending autosave when navigating away from this screen
   useFocusEffect(
     useCallback(() => {
+      refreshMetadata();
       return () => {
         void flushSave();
       };
-    }, [flushSave]),
+    }, [flushSave, refreshMetadata]),
   );
 
   const handleContentChange = useCallback(
@@ -185,11 +243,22 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     [clearDebounce, flushSave],
   );
 
-  const handleToggleMode = useCallback(() => {
-    setInitialViewContent(draftRef.current);
-    setLoadRevision((rev) => rev + 1);
-    setMode((prev) => (prev === 'edit' ? 'preview' : 'edit'));
-  }, []);
+  const handleToggleMode = useCallback(async () => {
+    if (mode === 'edit') {
+      await flushSave();
+      const resolved = await assetsService.resolveAssetsForContent(draftRef.current);
+      setPreviewAssets(resolved);
+      setFindBarVisible(false);
+      setWikilinkQuery(null);
+      setInitialViewContent(draftRef.current);
+      setLoadRevision((rev) => rev + 1);
+      setMode('preview');
+    } else {
+      setInitialViewContent(draftRef.current);
+      setLoadRevision((rev) => rev + 1);
+      setMode('edit');
+    }
+  }, [mode, flushSave]);
 
   const handleBack = useCallback(async () => {
     await flushSave();
@@ -204,6 +273,123 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
     setMissingError(false);
     await loadNoteAsync();
   }, [note, loadNoteAsync]);
+
+  const handleToolbarAction = useCallback((action: EditorToolbarAction) => {
+    switch (action) {
+      case 'heading':
+        editorRef.current?.insert({ mode: 'cycleHeading' });
+        break;
+      case 'bold':
+        editorRef.current?.insert({ mode: 'wrap', prefix: '**', suffix: '**', placeholder: 'bold' });
+        break;
+      case 'italic':
+        editorRef.current?.insert({ mode: 'wrap', prefix: '*', suffix: '*', placeholder: 'italic' });
+        break;
+      case 'code':
+        editorRef.current?.insert({ mode: 'wrap', prefix: '`', suffix: '`', placeholder: 'code' });
+        break;
+      case 'checklist':
+        editorRef.current?.insert({ mode: 'linePrefix', prefix: '- [ ] ' });
+        break;
+      case 'table':
+        editorRef.current?.insert({
+          mode: 'text',
+          text: '\n| Column 1 | Column 2 |\n| :--- | :--- |\n| Value 1 | Value 2 |\n',
+        });
+        break;
+      case 'mermaid':
+        editorRef.current?.insert({
+          mode: 'text',
+          text: '\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n',
+        });
+        break;
+      case 'image':
+        setImageMenuOpen(true);
+        break;
+      case 'linkNote':
+        setAllActiveNotes(notesService.listActive());
+        setLinkPickerOpen(true);
+        break;
+    }
+  }, []);
+
+  const handleEmbedImage = useCallback(async (source: 'library' | 'camera') => {
+    setImageMenuOpen(false);
+    try {
+      const embedded = await assetsService.pickOrCaptureImage(source);
+      if (!embedded) return;
+      editorRef.current?.insert({ mode: 'text', text: `\n${embedded.markdown}\n` });
+    } catch (err) {
+      if (err instanceof PermissionDeniedError) {
+        setPermissionMessage(err.message);
+      } else {
+        setSnackbarMessage(err instanceof Error ? err.message : 'Could not embed image.');
+      }
+    }
+  }, []);
+
+  const handleSelectWikilink = useCallback(
+    (title: string) => {
+      editorRef.current?.insert({
+        mode: 'replaceRange',
+        from: wikilinkRange.from,
+        to: wikilinkRange.to,
+        text: `[[${title}]]`,
+      });
+      setWikilinkQuery(null);
+    },
+    [wikilinkRange],
+  );
+
+  const handleToggleTask = useCallback(
+    async (line: number, checked: boolean) => {
+      if (dirtyRef.current || saveState === 'saving' || notesService.hasPendingSave(noteId)) {
+        setSnackbarMessage('Wait for the current save to finish before toggling tasks.');
+        return;
+      }
+
+      const updated = await notesService.toggleChecklist(noteId, line, checked);
+      if (updated === null) {
+        return;
+      }
+      draftRef.current = updated;
+      setInitialViewContent(updated);
+      setLoadRevision((rev) => rev + 1);
+      refreshMetadata();
+    },
+    [noteId, saveState, refreshMetadata],
+  );
+
+  const handleOpenNoteHref = useCallback((href: string) => {
+    if (href.startsWith('note://')) {
+      const targetId = href.slice('note://'.length);
+      const target = notesService.getById(targetId);
+      if (target && target.deletedAt === null) {
+        router.push(`/note/${target.id}`);
+      } else {
+        setSnackbarMessage('Target note was not found or is in Trash.');
+      }
+      return;
+    }
+
+    if (href.startsWith('note-title://')) {
+      const title = decodeURIComponent(href.slice('note-title://'.length));
+      const target = notesService.getByTitle(title);
+      if (target) {
+        router.push(`/note/${target.id}`);
+      } else {
+        setPendingCreateTitle(title);
+      }
+    }
+  }, []);
+
+  const wikilinkSuggestions = useMemo(() => {
+    if (wikilinkQuery === null) return [];
+    const q = wikilinkQuery.trim().toLowerCase();
+    return allActiveNotes
+      .filter((n) => n.id !== noteId)
+      .filter((n) => !q || n.title.toLowerCase().includes(q));
+  }, [wikilinkQuery, allActiveNotes, noteId]);
 
   const saveLabel =
     saveState === 'saving'
@@ -244,10 +430,39 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
       <Appbar.Header>
         <Appbar.BackAction onPress={() => void handleBack()} />
         <Appbar.Content title={note.title} subtitle={saveLabel} />
+
+        {mode === 'edit' && !missingError ? (
+          <>
+            <Appbar.Action
+              icon="undo"
+              onPress={() => editorRef.current?.undo()}
+              accessibilityLabel="Undo"
+            />
+            <Appbar.Action
+              icon="redo"
+              onPress={() => editorRef.current?.redo()}
+              accessibilityLabel="Redo"
+            />
+            <Appbar.Action
+              icon="magnify"
+              onPress={() => {
+                setFindBarVisible((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    editorRef.current?.find({ action: 'clear' });
+                  }
+                  return next;
+                });
+              }}
+              accessibilityLabel="Find and replace"
+            />
+          </>
+        ) : null}
+
         <Chip
           compact
           icon={mode === 'edit' ? 'eye-outline' : 'pencil-outline'}
-          onPress={handleToggleMode}
+          onPress={() => void handleToggleMode()}
           style={styles.modeChip}
         >
           {mode === 'edit' ? 'Preview' : 'Edit'}
@@ -264,6 +479,15 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
             />
           }
         >
+          <Menu.Item
+            leadingIcon="link-variant"
+            title={`Backlinks (${backlinks.length})`}
+            onPress={() => {
+              setMenuVisible(false);
+              refreshMetadata();
+              setBacklinksOpen(true);
+            }}
+          />
           <Menu.Item
             leadingIcon={note.pinned ? 'pin-off-outline' : 'pin-outline'}
             title={note.pinned ? 'Unpin' : 'Pin'}
@@ -300,8 +524,67 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
               void flushSave();
             }}
           />
+          <Menu.Item
+            leadingIcon="delete-outline"
+            title="Move to Trash"
+            onPress={() => {
+              setMenuVisible(false);
+              setTrashConfirmOpen(true);
+            }}
+          />
         </Menu>
       </Appbar.Header>
+
+      {noteTags.length > 0 ? (
+        <View
+          style={[
+            styles.tagsStrip,
+            { borderBottomColor: theme.colors.outlineVariant },
+          ]}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tagsScroll}
+          >
+            {noteTags.map((tag) => (
+              <Chip key={tag} compact icon="pound">
+                {tag}
+              </Chip>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {mode === 'edit' && !missingError ? (
+        <FindReplaceBar
+          visible={findBarVisible}
+          query={findQuery}
+          replaceText={replaceText}
+          matchCount={findCount}
+          currentMatch={findCurrent}
+          onChangeQuery={(next) => {
+            setFindQuery(next);
+            editorRef.current?.find({ action: 'query', query: next, replace: replaceText });
+          }}
+          onChangeReplace={(next) => {
+            setReplaceText(next);
+            editorRef.current?.find({ action: 'query', query: findQuery, replace: next });
+          }}
+          onPrev={() => editorRef.current?.find({ action: 'prev', query: findQuery, replace: replaceText })}
+          onNext={() => editorRef.current?.find({ action: 'next', query: findQuery, replace: replaceText })}
+          onReplaceOne={() =>
+            editorRef.current?.find({ action: 'replace', query: findQuery, replace: replaceText })
+          }
+          onReplaceAll={() =>
+            editorRef.current?.find({ action: 'replaceAll', query: findQuery, replace: replaceText })
+          }
+          onClose={() => {
+            setFindBarVisible(false);
+            editorRef.current?.find({ action: 'clear' });
+          }}
+        />
+      ) : null}
 
       {missingError ? (
         <View style={styles.centered}>
@@ -321,18 +604,43 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
           </Button>
         </View>
       ) : mode === 'edit' ? (
-        <MarkdownEditorWebView
-          noteId={note.id}
-          content={initialViewContent}
-          loadRevision={loadRevision}
-          onContentChange={handleContentChange}
-          onError={setSnackbarMessage}
-        />
+        <KeyboardAvoidingView
+          style={styles.container}
+          behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}
+        >
+          <MarkdownEditorWebView
+            ref={editorRef}
+            noteId={note.id}
+            content={initialViewContent}
+            loadRevision={loadRevision}
+            onContentChange={handleContentChange}
+            onFindResults={(count, current) => {
+              setFindCount(count);
+              setFindCurrent(current);
+            }}
+            onWikilinkSuggest={(q, from, to) => {
+              setWikilinkQuery(q);
+              setWikilinkRange({ from, to });
+            }}
+            onError={setSnackbarMessage}
+          />
+          <View style={{ paddingBottom: insets.bottom }}>
+            <EditorToolbar
+              wikilinkQuery={wikilinkQuery}
+              suggestions={wikilinkSuggestions}
+              onAction={handleToolbarAction}
+              onSelectWikilink={handleSelectWikilink}
+            />
+          </View>
+        </KeyboardAvoidingView>
       ) : (
         <MarkdownPreviewWebView
           noteId={note.id}
           content={initialViewContent}
           loadRevision={loadRevision}
+          assets={previewAssets}
+          onToggleTask={(line, checked) => void handleToggleTask(line, checked)}
+          onOpenNoteHref={handleOpenNoteHref}
           onError={setSnackbarMessage}
         />
       )}
@@ -348,6 +656,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
           await flushSave();
           const finalTitle = await notesService.renameNote(note.id, newTitle);
           setNote({ ...note, title: finalTitle });
+          refreshMetadata();
         }}
       />
 
@@ -363,6 +672,109 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
           setSnackbarMessage('Note moved.');
         }}
       />
+
+      <NoteLinkPickerDialog
+        visible={linkPickerOpen}
+        notes={allActiveNotes}
+        excludeNoteId={note.id}
+        onDismiss={() => setLinkPickerOpen(false)}
+        onSelectTitle={(title) => {
+          editorRef.current?.insert({ mode: 'text', text: `[[${title}]]` });
+        }}
+      />
+
+      <Portal>
+        <Dialog visible={imageMenuOpen} onDismiss={() => setImageMenuOpen(false)}>
+          <Dialog.Title>Embed Image</Dialog.Title>
+          <Dialog.Content>
+            <List.Item
+              title="Choose from Photo Library"
+              left={(props) => <List.Icon {...props} icon="image-multiple-outline" />}
+              onPress={() => void handleEmbedImage('library')}
+            />
+            <List.Item
+              title="Take Photo with Camera"
+              left={(props) => <List.Icon {...props} icon="camera-outline" />}
+              onPress={() => void handleEmbedImage('camera')}
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setImageMenuOpen(false)}>Cancel</Button>
+          </Dialog.Actions>
+        </Dialog>
+
+        <Dialog visible={backlinksOpen} onDismiss={() => setBacklinksOpen(false)}>
+          <Dialog.Title>{`Backlinks (${backlinks.length})`}</Dialog.Title>
+          <Dialog.ScrollArea style={styles.backlinksScrollArea}>
+            <ScrollView>
+              {backlinks.length === 0 ? (
+                <Text
+                  variant="bodyMedium"
+                  style={[styles.emptyBacklinks, { color: theme.colors.onSurfaceVariant }]}
+                >
+                  {`No other notes link to "${note.title}" yet.`}
+                </Text>
+              ) : (
+                backlinks.map((source) => (
+                  <List.Item
+                    key={source.id}
+                    title={source.title}
+                    left={(props) => <List.Icon {...props} icon="note-outline" />}
+                    onPress={() => {
+                      setBacklinksOpen(false);
+                      router.push(`/note/${source.id}`);
+                    }}
+                  />
+                ))
+              )}
+            </ScrollView>
+          </Dialog.ScrollArea>
+          <Dialog.Actions>
+            <Button onPress={() => setBacklinksOpen(false)}>Close</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+
+      <ConfirmDialog
+        visible={trashConfirmOpen}
+        title="Move note to Trash?"
+        message={`"${note.title}" will be moved to Trash and hidden from search and backlinks.`}
+        confirmLabel="Move to Trash"
+        destructive
+        onDismiss={() => setTrashConfirmOpen(false)}
+        onConfirm={async () => {
+          await notesService.softDeleteNote(note.id);
+          router.back();
+        }}
+      />
+
+      <ConfirmDialog
+        visible={pendingCreateTitle !== null}
+        title="Note does not exist"
+        message={`Create a new note titled "${pendingCreateTitle ?? ''}"?`}
+        confirmLabel="Create"
+        onDismiss={() => setPendingCreateTitle(null)}
+        onConfirm={async () => {
+          if (!pendingCreateTitle) return;
+          const created = await notesService.createNote({
+            title: pendingCreateTitle,
+            folderId: note.folderId,
+          });
+          router.push(`/note/${created.id}`);
+        }}
+      />
+
+      <Portal>
+        <Dialog visible={permissionMessage !== null} onDismiss={() => setPermissionMessage(null)}>
+          <Dialog.Title>Permission Required</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">{permissionMessage ?? ''}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setPermissionMessage(null)}>OK</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
 
       <Snackbar
         visible={snackbarMessage !== null}
@@ -391,5 +803,20 @@ const styles = StyleSheet.create({
   },
   retryBtn: {
     marginTop: spacing.sm,
+  },
+  tagsStrip: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tagsScroll: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    gap: spacing.xs,
+  },
+  backlinksScrollArea: {
+    maxHeight: 300,
+    paddingHorizontal: 0,
+  },
+  emptyBacklinks: {
+    padding: spacing.md,
   },
 });
