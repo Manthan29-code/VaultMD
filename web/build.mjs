@@ -10,6 +10,9 @@ const generatedDir = resolve(rootDir, 'src/generated');
 const CSP_META =
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__CSP_NONCE__' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';">`;
 
+const PREVIEW_CSP_META =
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__CSP_NONCE__' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: https: http:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';">`;
+
 const EDITOR_CSS = `
   :root {
     --bg: #ffffff;
@@ -404,13 +407,13 @@ async function bundleEntry(entryFile) {
   return result.outputFiles[0].text;
 }
 
-function buildHtml(title, css, rootMarkup, js) {
+function buildHtml(title, css, rootMarkup, js, cspMeta = CSP_META) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-${CSP_META}
+${cspMeta}
 <title>${title}</title>
 <style>${css}</style>
 </head>
@@ -441,7 +444,7 @@ async function main() {
 
   const previewCss = `${PREVIEW_BASE_CSS}\n${katexCss}`;
   const editorHtml = buildHtml('VaultMD Editor', EDITOR_CSS, '<div id="editor"></div>', editorJs);
-  const previewHtml = buildHtml('VaultMD Preview', previewCss, '<main id="content"></main>', previewJs);
+  const previewHtml = buildHtml('VaultMD Preview', previewCss, '<main id="content"></main>', previewJs, PREVIEW_CSP_META);
   const diagramHtml = buildHtml(
     'VaultMD Diagram',
     DIAGRAM_CSS,

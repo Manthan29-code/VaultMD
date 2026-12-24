@@ -3,9 +3,14 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { DiagramKind, WebViewToAppMessage } from '@/bridge';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
+import {
+  ImageViewerModal,
+  type ImageViewerPayload,
+} from '@/components/common/image-viewer-modal';
 import { isAllowedWebViewUrl, useVaultWebView } from '@/components/common/use-vault-webview';
 import { WebViewRevealContainer } from '@/components/common/webview-loading-skeleton';
 import { PREVIEW_HTML } from '@/generated/preview-html';
+import { useAllowRemoteImages } from '@/services';
 import { useAppTheme, type WebViewThemePayload } from '@/theme';
 
 export interface MarkdownPreviewHandle {
@@ -49,7 +54,9 @@ export const MarkdownPreviewWebView = forwardRef<
   ref,
 ) {
   const { webViewTheme, paperTheme } = useAppTheme();
+  const [allowRemoteImages] = useAllowRemoteImages();
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
+  const [expandedImage, setExpandedImage] = useState<ImageViewerPayload | null>(null);
   const [hasRendered, setHasRendered] = useState(false);
 
   useEffect(() => {
@@ -69,6 +76,8 @@ export const MarkdownPreviewWebView = forwardRef<
         const kind: DiagramKind =
           msg.kind === 'graphviz' || msg.kind === 'svg' ? msg.kind : 'mermaid';
         onOpenDiagram?.({ kind, source: msg.source, svg: msg.svg });
+      } else if (msg.type === 'openImage') {
+        setExpandedImage({ src: msg.src, alt: msg.alt });
       } else if (msg.type === 'renderDone') {
         setHasRendered(true);
         onRenderDone?.();
@@ -94,6 +103,7 @@ export const MarkdownPreviewWebView = forwardRef<
     revision: loadRevision,
     theme: themeOverride ?? webViewTheme,
     assets,
+    allowRemoteImages,
     onMessage: handleBridgeMessage,
   });
 
@@ -137,6 +147,10 @@ export const MarkdownPreviewWebView = forwardRef<
           style={[styles.webview, { backgroundColor: paperTheme.colors.background }]}
         />
       </WebViewRevealContainer>
+      <ImageViewerModal
+        image={expandedImage}
+        onDismiss={() => setExpandedImage(null)}
+      />
       <ConfirmDialog
         visible={pendingExternalUrl !== null}
         title="Open external link?"

@@ -25,12 +25,13 @@ interface WebViewTheme {
 }
 
 interface IncomingMessage {
-  type: 'load' | 'setTheme' | 'scrollToHeading' | 'prepareExport';
+  type: 'load' | 'setTheme' | 'setAllowRemoteImages' | 'scrollToHeading' | 'prepareExport';
   noteId: string;
   revision: number;
   content?: string;
   theme?: WebViewTheme;
   assets?: Record<string, string>;
+  allowRemoteImages?: boolean;
   line?: number;
 }
 
@@ -46,6 +47,7 @@ let currentNoteId = '';
 let currentRevision = 0;
 let currentContent = '';
 let currentAssets: Record<string, string> = {};
+let allowRemoteImages = false;
 let currentTheme: WebViewTheme = {
   isDark: false,
   isOled: false,
@@ -261,6 +263,12 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
     return defaultImageRule(tokens, idx, options, env, self);
   }
 
+  if (allowRemoteImages && /^https?:\/\//i.test(src)) {
+    const escapedAlt = md.utils.escapeHtml(alt);
+    const escapedSrc = md.utils.escapeHtml(src);
+    return `<img src="${escapedSrc}" alt="${escapedAlt}" />`;
+  }
+
   if (src.startsWith('asset://')) {
     const assetId = src.slice('asset://'.length);
     const resolvedDataUri = currentAssets[assetId];
@@ -286,10 +294,12 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('class', 'task-checkbox');
   }
 
-  // Block any raw HTML <img> pointing to remote URLs or non-data URIs
+  // Block any raw HTML <img> pointing to remote URLs unless allowRemoteImages is enabled
   if (node.tagName === 'IMG') {
     const src = node.getAttribute('src') ?? '';
-    if (!src.startsWith('data:image/')) {
+    const isDataImage = src.startsWith('data:image/');
+    const isAllowedRemote = allowRemoteImages && /^https?:\/\//i.test(src);
+    if (!isDataImage && !isAllowedRemote) {
       const alt = node.getAttribute('alt') || 'Image';
       const span = document.createElement('span');
       span.className = 'remote-img-placeholder';
@@ -662,6 +672,22 @@ rootEl.addEventListener('click', (event) => {
     return;
   }
 
+  const img = target.closest('img') as HTMLImageElement | null;
+  if (img && !img.closest('.diagram-card') && !img.closest('.katex')) {
+    const src = img.getAttribute('src') ?? '';
+    if (src) {
+      event.preventDefault();
+      postToApp({
+        type: 'openImage',
+        noteId: currentNoteId,
+        revision: currentRevision,
+        src,
+        alt: img.getAttribute('alt') || 'Image',
+      });
+    }
+    return;
+  }
+
   const anchor = target.closest('a');
   if (!anchor) return;
 
@@ -692,10 +718,21 @@ function handleMessage(rawData: unknown) {
       currentNoteId = msg.noteId;
       currentRevision = msg.revision;
       currentAssets = msg.assets ?? {};
+      allowRemoteImages = Boolean(msg.allowRemoteImages);
       if (msg.theme) {
         applyTheme(msg.theme);
       }
       renderMarkdown(msg.content ?? '');
+      break;
+    }
+    case 'setAllowRemoteImages': {
+      const next = Boolean(msg.allowRemoteImages);
+      if (next !== allowRemoteImages) {
+        allowRemoteImages = next;
+        if (currentContent) {
+          renderMarkdown(currentContent);
+        }
+      }
       break;
     }
     case 'setTheme': {

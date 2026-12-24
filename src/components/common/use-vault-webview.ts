@@ -17,6 +17,7 @@ interface UseVaultWebViewOptions {
   revision: number;
   theme: WebViewThemePayload;
   assets?: Record<string, string>;
+  allowRemoteImages?: boolean;
   onMessage?: (msg: WebViewToAppMessage) => void;
 }
 
@@ -31,6 +32,7 @@ export function useVaultWebView({
   revision,
   theme,
   assets,
+  allowRemoteImages = false,
   onMessage,
 }: UseVaultWebViewOptions) {
   const webViewRef = useRef<WebView<object> | null>(null);
@@ -56,9 +58,22 @@ export function useVaultWebView({
       content,
       theme,
       assets,
+      allowRemoteImages,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReady, noteId, revision]);
+
+  useEffect(() => {
+    if (!isReady) {
+      return;
+    }
+    postToWebView({
+      type: 'setAllowRemoteImages',
+      noteId,
+      revision,
+      allowRemoteImages,
+    });
+  }, [isReady, noteId, revision, allowRemoteImages, postToWebView]);
 
   useEffect(() => {
     if (!isReady) {

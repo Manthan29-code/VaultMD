@@ -16,6 +16,13 @@ export type AppToWebViewMessage =
       content: string;
       theme?: WebViewThemePayload;
       assets?: Record<string, string>;
+      allowRemoteImages?: boolean;
+    }
+  | {
+      type: 'setAllowRemoteImages';
+      noteId: string;
+      revision: number;
+      allowRemoteImages: boolean;
     }
   | {
       type: 'setTheme';
@@ -115,6 +122,13 @@ export type WebViewToAppMessage =
       svg?: string;
     }
   | {
+      type: 'openImage';
+      noteId: string;
+      revision: number;
+      src: string;
+      alt: string;
+    }
+  | {
       type: 'copyCode';
       noteId: string;
       revision: number;
@@ -172,6 +186,7 @@ const VALID_WEBVIEW_MESSAGE_TYPES = new Set([
   'toggleTask',
   'openLink',
   'openDiagram',
+  'openImage',
   'copyCode',
   'headings',
   'findResults',
@@ -251,6 +266,17 @@ export function parseWebViewMessage(raw: string): WebViewToAppMessage | null {
           kind: candidate.kind,
           source: candidate.source,
           svg: typeof candidate.svg === 'string' ? candidate.svg : undefined,
+        };
+      case 'openImage':
+        if (typeof candidate.src !== 'string') {
+          return null;
+        }
+        return {
+          type: 'openImage',
+          noteId: candidate.noteId,
+          revision: candidate.revision,
+          src: candidate.src,
+          alt: typeof candidate.alt === 'string' ? candidate.alt : 'Image',
         };
       case 'copyCode':
         if (typeof candidate.code !== 'string') return null;

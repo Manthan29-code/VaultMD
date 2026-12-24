@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Divider, List, RadioButton, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Appbar, Divider, List, RadioButton, Snackbar, Switch, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { FolderPickerDialog } from '@/components/common/folder-picker-dialog';
@@ -12,6 +12,7 @@ import {
   foldersService,
   getCurrentAppVersion,
   storageService,
+  useAllowRemoteImages,
   zipService,
   type FolderTreeNode,
   type ReleaseUpdateInfo,
@@ -52,6 +53,7 @@ export function SettingsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { preference, resolvedMode, setPreference } = useAppTheme();
+  const [allowRemoteImages, setAllowRemoteImages] = useAllowRemoteImages();
 
   const [breakdown, setBreakdown] = useState(() => storageService.getStorageBreakdown());
   const [unusedPreview, setUnusedPreview] = useState<UnusedAssetsPreview | null>(null);
@@ -225,13 +227,25 @@ export function SettingsScreen() {
         <List.Section>
           <List.Subheader>Privacy & Security</List.Subheader>
           <List.Item
+            title="Load Public Images"
+            description="Allow https:// and http:// images in note preview (off = offline-only)"
+            left={(props) => <List.Icon {...props} icon="image-search-outline" />}
+            onPress={() => setAllowRemoteImages(!allowRemoteImages)}
+            right={() => (
+              <Switch
+                value={allowRemoteImages}
+                onValueChange={setAllowRemoteImages}
+              />
+            )}
+          />
+          <List.Item
             title="Active Theme Mode"
             description={resolvedMode.toUpperCase()}
             left={(props) => <List.Icon {...props} icon="palette-outline" />}
           />
           <List.Item
             title="Offline & Backup Isolation"
-            description="android.allowBackup is false. WebViews enforce strict CSP with zero network access."
+            description="android.allowBackup is false. WebViews enforce strict CSP with zero script network access."
             left={(props) => <List.Icon {...props} icon="shield-check-outline" />}
           />
         </List.Section>

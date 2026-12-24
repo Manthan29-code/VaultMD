@@ -12,6 +12,12 @@ export { intentsService, type IncomingExternalDocument } from './intents';
 export { indexerService } from './indexer';
 export { notesService, type CreateNoteInput } from './notes-service';
 export { buildPrintableHtml, pdfService } from './pdf';
+export {
+  getAllowRemoteImages,
+  setAllowRemoteImages,
+  subscribeAllowRemoteImages,
+  useAllowRemoteImages,
+} from './preferences';
 export { reconcileVaultOnStartup, type ReconcileSummary } from './reconcile';
 export { renameService } from './rename-service';
 export { storageService } from './storage';
