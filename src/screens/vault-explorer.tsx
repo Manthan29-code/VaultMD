@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, PanResponder, StyleSheet, View } from 'react-native';
 import { Appbar, Chip, FAB, Portal, Snackbar, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
@@ -219,8 +219,71 @@ export function VaultExplorerScreen() {
 
   const showFilterChips = selectedTag === null && selectedLocation !== 'all';
 
+  const canGoBackInExplorer =
+    fabOpen ||
+    drawerOpen ||
+    selectedTag !== null ||
+    currentFolder !== null ||
+    selectedLocation === 'all';
+
+  const handleNavigateBack = useCallback((): boolean => {
+    if (fabOpen) {
+      setFabOpen(false);
+      return true;
+    }
+    if (drawerOpen) {
+      setDrawerOpen(false);
+      return true;
+    }
+    if (selectedTag !== null) {
+      setSelectedTag(null);
+      return true;
+    }
+    if (currentFolder) {
+      setSelectedLocation(currentFolder.parentId ?? null);
+      return true;
+    }
+    if (selectedLocation === 'all') {
+      setSelectedLocation(null);
+      return true;
+    }
+    return false;
+  }, [fabOpen, drawerOpen, selectedTag, currentFolder, selectedLocation]);
+
+  useEffect(() => {
+    if (!isFocused) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', handleNavigateBack);
+    return () => subscription.remove();
+  }, [isFocused, handleNavigateBack]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_evt, gestureState) => {
+          if (!canGoBackInExplorer) return false;
+          return (
+            gestureState.dx > 20 &&
+            gestureState.dx > Math.abs(gestureState.dy) * 1.5
+          );
+        },
+        onPanResponderRelease: (_evt, gestureState) => {
+          if (
+            canGoBackInExplorer &&
+            gestureState.dx > 60 &&
+            gestureState.dx > Math.abs(gestureState.dy) * 1.5
+          ) {
+            handleNavigateBack();
+          }
+        },
+      }),
+    [canGoBackInExplorer, handleNavigateBack],
+  );
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+      {...panResponder.panHandlers}
+    >
       <Appbar.Header>
         {currentFolder ? (
           <Appbar.BackAction

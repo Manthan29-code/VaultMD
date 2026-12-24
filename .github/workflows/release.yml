@@ -1,0 +1,49 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Android APK on EAS
+        run: eas build --platform android --profile preview --non-interactive --wait --json > eas-build.json
+
+      - name: Download APK from EAS
+        run: |
+          APK_URL=$(node -e "const fs = require('fs'); const data = JSON.parse(fs.readFileSync('eas-build.json', 'utf8')); const build = Array.isArray(data) ? data[0] : data; const url = build?.artifacts?.buildUrl; if (!url) { console.error('Missing artifacts.buildUrl', data); process.exit(1); } console.log(url);")
+          curl -fL "$APK_URL" -o "VaultMD-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "VaultMD-${GITHUB_REF_NAME}.apk" \
+            --title "VaultMD ${GITHUB_REF_NAME}" \
+            --generate-notes
