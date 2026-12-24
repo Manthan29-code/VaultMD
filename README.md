@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-animated.svg" alt="VaultMD Logo" width="140" />
+</p>
+
 # VaultMD
 
 An **offline-first, local-first Markdown vault and knowledge manager** for Android and iOS built with Expo SDK 58, React Native Paper (Material Design 3), SQLite (FTS5), and hardened offline WebViews.

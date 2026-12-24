@@ -4,7 +4,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'VaultMD',
   slug: 'vaultmd',
-  version: '1.1.1',
+  version: '1.1.2',
   scheme: 'vaultmd',
   orientation: 'default',
   icon: './assets/icon.png',
