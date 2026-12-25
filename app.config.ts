@@ -4,7 +4,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'VaultMD',
   slug: 'vaultmd',
-  version: '1.1.2',
+  version: '1.3.0',
   scheme: 'vaultmd',
   orientation: 'default',
   icon: './assets/icon.png',
@@ -25,6 +25,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: 'com.vaultmd.app',
+    versionCode: 13,
     allowBackup: false,
     predictiveBackGestureEnabled: false,
     adaptiveIcon: {
