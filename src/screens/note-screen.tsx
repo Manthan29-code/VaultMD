@@ -40,6 +40,7 @@ import {
   assetsService,
   diagramSession,
   foldersService,
+  getDefaultNoteMode,
   importService,
   notesService,
   pdfService,
@@ -70,7 +71,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
   const [loading, setLoading] = useState(true);
   const [missingError, setMissingError] = useState(false);
 
-  const [mode, setMode] = useState<NoteMode>('edit');
+  const [mode, setMode] = useState<NoteMode>(getDefaultNoteMode);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [loadRevision, setLoadRevision] = useState(1);
   const [initialViewContent, setInitialViewContent] = useState('');
@@ -215,6 +216,7 @@ export function NoteScreen({ noteId }: NoteScreenProps) {
         dirtyRef.current = false;
         setPreviewAssets(resolvedAssets);
         setInitialViewContent(content);
+        setMode(getDefaultNoteMode());
         setLoadRevision((rev) => rev + 1);
         setSaveState('saved');
         setMissingError(false);

@@ -13,6 +13,7 @@ import {
   getCurrentAppVersion,
   storageService,
   useAllowRemoteImages,
+  useDefaultNoteMode,
   zipService,
   type FolderTreeNode,
   type ReleaseUpdateInfo,
@@ -54,6 +55,7 @@ export function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { preference, resolvedMode, setPreference } = useAppTheme();
   const [allowRemoteImages, setAllowRemoteImages] = useAllowRemoteImages();
+  const [defaultNoteMode, setDefaultNoteMode] = useDefaultNoteMode();
 
   const [breakdown, setBreakdown] = useState(() => storageService.getStorageBreakdown());
   const [unusedPreview, setUnusedPreview] = useState<UnusedAssetsPreview | null>(null);
@@ -163,6 +165,32 @@ export function SettingsScreen() {
               />
             ))}
           </RadioButton.Group>
+        </List.Section>
+
+        <Divider />
+
+        <List.Section>
+          <List.Subheader>Editor</List.Subheader>
+          <List.Item
+            title="Open Notes in Edit Mode"
+            description={
+              defaultNoteMode === 'edit'
+                ? 'On: files open in Edit mode by default'
+                : 'Off: files open in Preview mode by default'
+            }
+            left={(props) => <List.Icon {...props} icon="file-edit-outline" />}
+            onPress={() =>
+              setDefaultNoteMode(defaultNoteMode === 'edit' ? 'preview' : 'edit')
+            }
+            right={() => (
+              <Switch
+                value={defaultNoteMode === 'edit'}
+                onValueChange={(enabled) =>
+                  setDefaultNoteMode(enabled ? 'edit' : 'preview')
+                }
+              />
+            )}
+          />
         </List.Section>
 
         <Divider />

@@ -14,9 +14,14 @@ export { notesService, type CreateNoteInput } from './notes-service';
 export { buildPrintableHtml, pdfService } from './pdf';
 export {
   getAllowRemoteImages,
+  getDefaultNoteMode,
   setAllowRemoteImages,
+  setDefaultNoteMode,
   subscribeAllowRemoteImages,
+  subscribeDefaultNoteMode,
   useAllowRemoteImages,
+  useDefaultNoteMode,
+  type NoteDefaultMode,
 } from './preferences';
 export { reconcileVaultOnStartup, type ReconcileSummary } from './reconcile';
 export { renameService } from './rename-service';

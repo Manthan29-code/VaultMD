@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
+export type NoteDefaultMode = 'edit' | 'preview';
+
 const ALLOW_REMOTE_IMAGES_KEY = 'vaultmd.allowRemoteImages';
+const DEFAULT_NOTE_MODE_KEY = 'vaultmd.defaultNoteMode';
 
 type Listener = (enabled: boolean) => void;
 const listeners = new Set<Listener>();
+
+type ModeListener = (mode: NoteDefaultMode) => void;
+const modeListeners = new Set<ModeListener>();
 
 export function getAllowRemoteImages(): boolean {
   try {
@@ -43,4 +49,45 @@ export function useAllowRemoteImages(): [boolean, (enabled: boolean) => void] {
   }, []);
 
   return [enabled, update];
+}
+
+export function getDefaultNoteMode(): NoteDefaultMode {
+  try {
+    const raw = globalThis.localStorage?.getItem(DEFAULT_NOTE_MODE_KEY);
+    return raw === 'preview' ? 'preview' : 'edit';
+  } catch {
+    return 'edit';
+  }
+}
+
+export function setDefaultNoteMode(mode: NoteDefaultMode): void {
+  try {
+    globalThis.localStorage?.setItem(DEFAULT_NOTE_MODE_KEY, mode);
+  } catch {
+    // Ignore persistence failure in restricted contexts
+  }
+  for (const listener of modeListeners) {
+    listener(mode);
+  }
+}
+
+export function subscribeDefaultNoteMode(listener: ModeListener): () => void {
+  modeListeners.add(listener);
+  return () => {
+    modeListeners.delete(listener);
+  };
+}
+
+export function useDefaultNoteMode(): [NoteDefaultMode, (mode: NoteDefaultMode) => void] {
+  const [mode, setMode] = useState<NoteDefaultMode>(getDefaultNoteMode);
+
+  useEffect(() => {
+    return subscribeDefaultNoteMode(setMode);
+  }, []);
+
+  const update = useCallback((next: NoteDefaultMode) => {
+    setDefaultNoteMode(next);
+  }, []);
+
+  return [mode, update];
 }
