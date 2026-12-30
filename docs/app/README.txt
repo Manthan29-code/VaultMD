@@ -1,11 +1,10 @@
-Place the built Android package in this folder:
+Android APKs are distributed through GitHub Releases because they are
+too large to store with the documentation site.
 
-    app/VaultMD.apk
+The download buttons on the landing page link to the latest release:
 
-Every "Download" button on the landing page links to:
+    https://github.com/Manthan29-code/VaultMD/releases/latest
 
-    ./app/VaultMD.apk
-
-Keep the file name exactly VaultMD.apk so the download attribute and
-the label on the page match. An iOS build ships from the same Expo
-project through EAS, so the page only serves the Android APK here.
+Download the APK asset listed on that release page. Release APK
+filenames include the version number, so use the latest-release page
+instead of linking to a version-specific asset.
