@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" class="js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VaultMD — offline-first Markdown vault for Android &amp; iOS</title>
+  <meta name="description" content="VaultMD is an offline-first, local-first Markdown vault and knowledge manager. Your .md files, images and full-text index live on your device — no account, no sync server, no network requests from note content.">
+  <meta name="theme-color" content="#edf0ea">
+  <meta property="og:title" content="VaultMD — Markdown notes that never leave your device">
+  <meta property="og:description" content="Offline-first Markdown vault with CodeMirror 6, wikilinks, KaTeX, Mermaid, Graphviz, ZIP backup and PDF export.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f1512'/%3E%3Cpath d='M11 9.5h7l3.5 3.5v9.5H11z' fill='none' stroke='%23ffffff' stroke-width='1.8'/%3E%3Ccircle cx='16.2' cy='18' r='1.6' fill='%237d9bff'/%3E%3C/svg%3E">
+
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('vaultmd-theme');
+        if (t === 'light' || t === 'dark' || t === 'oled') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/sections.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- icon sprite -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="10" height="11" rx="2"/><path d="M15 5.5H7A2 2 0 0 0 5 7.5v9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 16h5"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="5" rx="1.5"/><path d="M6 10v9h12v-9M10 14h4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5.5 6v6c0 4 2.8 7 6.5 8.5 3.7-1.5 6.5-4.5 6.5-8.5V6z"/><path d="m9 12 2.2 2.2L15 10.5"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8M11 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V13"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m9 8-4 4 4 4M15 8l4 4-4 4M13 5l-2 14"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="shell site-header__inner">
+      <a class="brand" href="#top" aria-label="VaultMD — back to top">
+        <span class="brand__mark">
+          <img class="brand__icon" src="asset/android-icon-foreground.png" alt="" width="32" height="32" decoding="async" onerror="this.parentNode.classList.add('is-fallback')">
+          <svg class="brand__glyph" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <rect x="2" y="2" width="28" height="28" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
+            <path d="M11 9.5h7l3.5 3.5v9.5H11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path>
+            <circle cx="16.2" cy="18" r="1.7" fill="currentColor"></circle>
+            <path d="M16.2 19.6v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+          </svg>
+        </span>
+        <span class="brand__name">Vault<span class="brand__md">MD</span></span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="#vault">Vault</a>
+        <a href="#writing">Writing</a>
+        <a href="#graph">Search</a>
+        <a href="#export">Export</a>
+        <a href="#stack">Stack</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="theme-switch header-theme" role="group" aria-label="Preview theme — matches VaultMD's built-in themes">
+          <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
+          <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+          <button type="button" data-theme-btn="oled" aria-pressed="false">OLED</button>
+        </div>
+        <a class="btn btn--primary btn--sm header-cta" href="./app/VaultMD.apk" download>
+          <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+          Get the APK
+        </a>
+        <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="nav-panel" aria-label="Open menu">
+          <svg class="icon icon--menu" aria-hidden="true"><use href="#i-menu"></use></svg>
+          <svg class="icon icon--close" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+
+      <div class="nav-panel" id="nav-panel" hidden>
+        <nav class="nav-panel__links" aria-label="Mobile">
+          <a href="#vault">01 — The vault</a>
+          <a href="#writing">02 — Writing</a>
+          <a href="#graph">03 — Search &amp; links</a>
+          <a href="#export">04 — Rendering &amp; export</a>
+          <a href="#stack">05 — Tech stack</a>
+        </nav>
+        <div class="nav-panel__foot">
+          <div class="theme-switch" role="group" aria-label="Preview theme">
+            <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
+            <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+            <button type="button" data-theme-btn="oled" aria-pressed="false">OLED</button>
+          </div>
+          <a class="btn btn--primary" href="./app/VaultMD.apk" download>Download VaultMD.apk</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ───────────── HERO ───────────── -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__grid" aria-hidden="true"></div>
+      <canvas class="hero__scene" id="hero-scene" aria-hidden="true"></canvas>
+
+      <div class="shell hero__inner">
+        <div class="hero__copy">
+          <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>Offline-first · Local-first · Android &amp; iOS</p>
+          <h1 class="hero__title" id="hero-title">
+            <span class="line"><span class="line__in"><em>Markdown</em> notes that</span></span>
+            <span class="line"><span class="line__in">never leave</span></span>
+            <span class="line"><span class="line__in">your device<span class="title-dot">.</span></span></span>
+          </h1>
+          <p class="hero__lede">VaultMD is a Markdown vault and knowledge manager for Android and iOS. Your <code>.md</code> files, images and full-text index live in a folder on your phone — no account, no sync server, no network request from note content.</p>
+          <div class="hero__cta">
+            <a class="btn btn--primary btn--lg" href="./app/VaultMD.apk" download>
+              <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+              Download VaultMD
+              <span class="btn__meta">APK</span>
+            </a>
+            <a class="btn btn--ghost btn--lg" href="#writing">Try the editor demo</a>
+          </div>
+          <ul class="hero__notes">
+            <li>SQLite FTS5 search</li>
+            <li>ZIP backup &amp; restore</li>
+            <li>KaTeX · Mermaid · Graphviz</li>
+          </ul>
+        </div>
+
+        <div class="hero__device">
+          <figure class="device">
+            <div class="phone" data-phone>
+              <div class="phone__screen">
+                <div class="statusbar" aria-hidden="true">
+                  <span>9:41</span>
+                  <span class="statusbar__dots"><i></i><i></i><i></i></span>
+                </div>
+
+                <div class="app-bar">
+                  <div class="app-bar__title">
+                    <span class="app-bar__crumbs">vault_files / notes</span>
+                    <strong>Reading notes</strong>
+                  </div>
+                  <span class="save" data-save><i aria-hidden="true"></i><span data-save-label>Saved</span></span>
+                </div>
+
+                <div class="seg" role="tablist" aria-label="Note view">
+                  <button class="seg__btn" type="button" role="tab" id="p-tab-editor" aria-controls="p-pane-editor" aria-selected="false" tabindex="-1" data-phone-tab="editor">Editor</button>
+                  <button class="seg__btn" type="button" role="tab" id="p-tab-preview" aria-controls="p-pane-preview" aria-selected="true" tabindex="0" data-phone-tab="preview">Preview</button>
+                </div>
+
+                <div class="phone__body">
+                  <div class="pane pane--preview" id="p-pane-preview" role="tabpanel" aria-labelledby="p-tab-preview" data-phone-pane="preview">
+                    <article class="md md--phone">
+                      <h1>Reading notes</h1>
+                      <p class="md__meta">214 words · 1 min read</p>
+                      <aside class="callout callout--tip">
+                        <span class="callout__tag">Tip</span>
+                        <p>Tap a checkbox in Preview — VaultMD rewrites the source line.</p>
+                      </aside>
+                      <ul class="tasks">
+                        <li>
+                          <button class="task is-done" type="button" aria-pressed="true" data-task="Rebuild the FTS5 index">
+                            <span class="task__box" aria-hidden="true"></span><span class="task__label">Rebuild the FTS5 index</span>
+                          </button>
+                        </li>
+                        <li>
+                          <button class="task" type="button" aria-pressed="false" data-task="Export a weekly ZIP backup">
+                            <span class="task__box" aria-hidden="true"></span><span class="task__label">Export a weekly ZIP backup</span>
+                          </button>
+                        </li>
+                        <li>
+                          <button class="task" type="button" aria-pressed="false" data-task="Test Mermaid offline">
+                            <span class="task__box" aria-hidden="true"></span><span class="task__label">Test Mermaid offline</span>
+                          </button>
+                        </li>
+                      </ul>
+                      <p>Area of a disc: <span class="tex" data-tex="A = \pi r^2">A = πr²</span></p>
+                      <p>Next: <span class="wikilink">CodeMirror 6</span></p>
+                      <p>The preview renders math, diagrams and checklists inside a CSP-locked WebView with no network access.</p>
+                      <div class="tags-row"><span class="tag">#notes</span><span class="tag">#weekly</span></div>
+                      <aside class="backlinks">
+                        <h2 class="backlinks__title">Backlinks <span>2</span></h2>
+                        <ul>
+                          <li><strong>Shortest paths</strong><span>notes/Shortest paths.md</span></li>
+                          <li><strong>Weekly review</strong><span>notes/Weekly review.md</span></li>
+                        </ul>
+                      </aside>
+                    </article>
+                  </div>
+
+                  <div class="pane pane--editor" id="p-pane-editor" role="tabpanel" aria-labelledby="p-tab-editor" data-phone-pane="editor" hidden>
+                    <div class="editor-card">
+                      <pre class="src src--wrap"><code data-phone-code></code></pre>
+                      <div class="kbd-row" aria-hidden="true">
+                        <span class="kbd">Heading</span>
+                        <span class="kbd">Bold</span>
+                        <span class="kbd">Italic</span>
+                        <span class="kbd">Code</span>
+                        <span class="kbd">Checklist</span>
+                        <span class="kbd">Table</span>
+                        <span class="kbd">Mermaid</span>
+                        <span class="kbd">Image</span>
+                        <span class="kbd">Link note</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption class="device__caption">Live mock — switch <strong>Light / Dark / OLED</strong> above to re-theme the app.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── SPEC BAR ───────────── -->
+    <section class="specbar" aria-label="VaultMD at a glance">
+      <div class="shell">
+        <ul class="specbar__list">
+          <li><strong>0</strong><span>network requests from note content</span></li>
+          <li><strong>500 ms</strong><span>debounced autosave, flushed on exit</span></li>
+          <li><strong>FTS5</strong><span>full-text search with bm25 ranking</span></li>
+          <li><strong>100 MB</strong><span>cap on ZIP restore, path traversal rejected</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ───────────── 01 VAULT ───────────── -->
+    <section class="section" id="vault" aria-labelledby="vault-title">
+      <div class="shell split">
+        <div class="split__copy reveal">
+          <p class="eyebrow">01 — The vault</p>
+          <h2 id="vault-title">A vault is just a folder. <em>That&apos;s the point.</em></h2>
+          <p class="lede">Notes stay as real <code>.md</code> files in <code>vault_files/</code>, images in <code>vault_assets/</code>, and a local SQLite index in <code>vault.db</code>. Nothing is locked into a format only VaultMD can read.</p>
+          <ul class="points">
+            <li>
+              <h3>Folders, pinned notes, Trash</h3>
+              <p>Nested folders in a navigation drawer, a pinned strip for one-tap access, and soft delete that hides notes from search. Restore a note to its original folder or Root.</p>
+            </li>
+            <li>
+              <h3>Startup reconciliation</h3>
+              <p>On launch VaultMD recovers orphan <code>.md</code> files from disk, finishes interrupted deletes and renames, and flags records whose file is missing.</p>
+            </li>
+            <li>
+              <h3>Atomic writes</h3>
+              <p>Every save lands in a <code>.tmp</code> file first, so a crash mid-write never leaves a half-written note behind.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="split__visual reveal">
+          <div class="vault-panel">
+            <div class="vault-panel__bar"><span class="dot" aria-hidden="true"></span>Vault layout · on device</div>
+<pre class="tree"><span class="tree__dir">vault_files/</span>
+├─ <span class="tree__sub">notes/</span>
+│  ├─ Reading notes.md
+│  └─ Shortest paths.md
+├─ <span class="tree__sub">projects/</span>
+│  └─ Backup format.md
+<span class="tree__dir">vault_assets/</span>
+└─ 6b1f0c2.webp
+<span class="tree__db">vault.db</span>        <span class="tree__note">SQLite · FTS5 index</span>
+<span class="tree__db">manifest.json</span>   <span class="tree__note">backup descriptor</span></pre>
+            <div class="reconcile">
+              <p class="reconcile__title"><span class="dot" aria-hidden="true"></span>Startup reconcile</p>
+              <ul class="log">
+                <li class="log__line"><span class="log__k">recovered</span> orphan note on disk <code>notes/Reading notes.md</code></li>
+                <li class="log__line"><span class="log__k">resumed</span> interrupted folder rename <code>projects/</code></li>
+                <li class="log__line"><span class="log__k">flagged</span> record with a missing file <code>drafts/old-idea.md</code></li>
+                <li class="log__line"><span class="log__k">cleared</span> pending delete committed <code>trash/</code></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── 02 WRITING ───────────── -->
+    <section class="section section--writing" id="writing" aria-labelledby="writing-title">
+      <div class="shell">
+        <header class="section__head reveal">
+          <p class="eyebrow">02 — Writing</p>
+          <h2 id="writing-title">CodeMirror 6, wired straight to your files.</h2>
+          <p class="lede">Syntax-highlighted Markdown, a sticky keyboard toolbar, native find &amp; replace, and auto-save 500 ms after your last keystroke. Tick a checkbox in the preview below — watch the source line change, exactly like in the app.</p>
+        </header>
+
+        <div class="workspace reveal" data-writing>
+          <div class="workspace__tabs" role="tablist" aria-label="Markdown features">
+            <button class="tab" type="button" role="tab" id="w-tab-links" aria-controls="w-panel" aria-selected="true" data-w-tab="links">Wikilinks &amp; backlinks</button>
+            <button class="tab" type="button" role="tab" id="w-tab-tex" aria-controls="w-panel" aria-selected="false" tabindex="-1" data-w-tab="tex">Math &amp; diagrams</button>
+            <button class="tab" type="button" role="tab" id="w-tab-checks" aria-controls="w-panel" aria-selected="false" tabindex="-1" data-w-tab="checks">Checklists &amp; callouts</button>
+          </div>
+
+          <div class="workspace__split" id="w-panel" role="tabpanel" aria-labelledby="w-tab-links" tabindex="0" data-w-panel>
+            <div class="workspace__source">
+              <div class="pane-head"><span>source · .md</span><span>CodeMirror 6</span></div>
+              <pre class="src src--lines"><code data-w-source></code></pre>
+            </div>
+            <div class="workspace__preview">
+              <div class="pane-head"><span>preview</span><span>offline WebView</span></div>
+              <div class="workspace__doc" data-w-preview></div>
+            </div>
+          </div>
+
+          <p class="workspace__foot">
+            <span class="workspace__hint" aria-hidden="true">↳</span>
+            Find &amp; Replace, Undo / Redo and a live save status are always one tap away. <code>[[</code> opens autocomplete for note links.
+          </p>
+          <noscript><p class="workspace__foot">Enable JavaScript to try the editor demo.</p></noscript>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── 03 SEARCH & LINKS ───────────── -->
+    <section class="section" id="graph" aria-labelledby="graph-title">
+      <div class="shell split">
+        <div class="split__copy reveal">
+          <p class="eyebrow">03 — Search &amp; links</p>
+          <h2 id="graph-title">Find it by text, by tag, <em>or by link.</em></h2>
+          <p class="lede">SQLite FTS5 indexes your vault with bm25 ranking and highlighted snippets. Trash stays out of results until a note is restored. The sample vault below follows the same rules: type to filter, tap a tag, watch trashed notes stay hidden.</p>
+          <ul class="points">
+            <li>
+              <h3>Full-text search</h3>
+              <p>FTS5 with bm25 ranking and highlighted snippets, plus tag filtering in Vault Explorer and the drawer.</p>
+            </li>
+            <li>
+              <h3>Wikilinks &amp; backlinks</h3>
+              <p><code>[[Target]]</code>, <code>[[Target|alias]]</code> and <code>note://</code> ids, live <code>[[</code> autocomplete, and a safe journaled rename that rewrites links across every note while skipping code blocks.</p>
+            </li>
+            <li>
+              <h3>Frontmatter &amp; tags</h3>
+              <p>YAML is parsed safely, so invalid frontmatter never blocks a save. Tags show up as chips and filter notes in one tap.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="split__visual reveal">
+          <div class="finder" data-finder>
+            <label class="sr-only" for="finder-input">Search the sample vault</label>
+            <div class="finder__field">
+              <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+              <input id="finder-input" type="search" data-finder-input placeholder="Search the vault — try mermaid, backup or heap" autocomplete="off" spellcheck="false">
+              <kbd>FTS5</kbd>
+            </div>
+            <div class="finder__tags" role="group" aria-label="Filter by tag" data-finder-tags>
+              <button class="chip" type="button" data-tag="all" aria-pressed="true">All notes</button>
+              <button class="chip" type="button" data-tag="mermaid" aria-pressed="false">#mermaid</button>
+              <button class="chip" type="button" data-tag="graphs" aria-pressed="false">#graphs</button>
+              <button class="chip" type="button" data-tag="backup" aria-pressed="false">#backup</button>
+              <button class="chip" type="button" data-tag="editor" aria-pressed="false">#editor</button>
+            </div>
+            <p class="finder__count" data-finder-count role="status" aria-live="polite"></p>
+            <ul class="finder__list" data-finder-list></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── 04 RENDERING & EXPORT ───────────── -->
+    <section class="section section--export" id="export" aria-labelledby="export-title">
+      <div class="shell">
+        <header class="section__head reveal">
+          <p class="eyebrow">04 — Rendering &amp; export</p>
+          <h2 id="export-title">Everything renders offline. <em>Everything leaves as a file.</em></h2>
+          <p class="lede">Math, diagrams, code and footnotes are rendered inside a CSP-locked WebView. Results leave as Markdown, PDF or a portable ZIP archive.</p>
+        </header>
+
+        <div class="bento">
+          <article class="card card--sheet reveal span-7">
+            <h3>Math and diagrams, generated on the phone</h3>
+            <p>KaTeX ships with its <code>.woff2</code> fonts bundled as data URIs. Mermaid, Graphviz (WASM) and sanitized SVG blocks render lazily, with an error box instead of a blank page when a diagram is malformed.</p>
+
+            <div class="sheet">
+              <div class="sheet__math">
+                <span class="tex tex--block" data-tex="\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}" data-display>∫ e^(−x²) dx = √π</span>
+                <span class="sheet__label">KaTeX · inline &amp; block math</span>
+              </div>
+
+              <figure class="diagram">
+                <svg viewBox="0 0 520 300" role="img" aria-label="Mind map: a central Mermaid node connected to flowchart, sequence, gantt, mindmap, class, ER, state and pie diagrams">
+                  <path class="edge" d="M196 140 C 180 136, 180 35, 172 35"></path>
+                  <path class="edge" d="M196 146 C 182 146, 180 101, 172 101"></path>
+                  <path class="edge" d="M196 154 C 182 154, 180 199, 172 199"></path>
+                  <path class="edge" d="M196 160 C 180 164, 180 265, 172 265"></path>
+                  <path class="edge" d="M324 140 C 340 136, 340 35, 348 35"></path>
+                  <path class="edge" d="M324 146 C 338 146, 340 101, 348 101"></path>
+                  <path class="edge" d="M324 154 C 338 154, 340 199, 348 199"></path>
+                  <path class="edge" d="M324 160 C 340 164, 340 265, 348 265"></path>
+
+                  <circle class="pin" cx="172" cy="35" r="3"></circle>
+                  <circle class="pin" cx="172" cy="101" r="3"></circle>
+                  <circle class="pin" cx="172" cy="199" r="3"></circle>
+                  <circle class="pin" cx="172" cy="265" r="3"></circle>
+                  <circle class="pin" cx="348" cy="35" r="3"></circle>
+                  <circle class="pin" cx="348" cy="101" r="3"></circle>
+                  <circle class="pin" cx="348" cy="199" r="3"></circle>
+                  <circle class="pin" cx="348" cy="265" r="3"></circle>
+
+                  <rect class="node" x="40" y="18" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="40" y="84" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="40" y="182" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="40" y="248" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="348" y="18" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="348" y="84" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="348" y="182" width="132" height="34" rx="10"></rect>
+                  <rect class="node" x="348" y="248" width="132" height="34" rx="10"></rect>
+                  <rect class="node node--hub" x="196" y="126" width="128" height="48" rx="14"></rect>
+
+                  <text x="106" y="40">flowchart</text>
+                  <text x="106" y="106">sequence</text>
+                  <text x="106" y="204">gantt</text>
+                  <text x="106" y="270">mindmap</text>
+                  <text x="414" y="40">class</text>
+                  <text x="414" y="106">ER</text>
+                  <text x="414" y="204">state</text>
+                  <text x="414" y="270">pie</text>
+                  <text class="hub-label" x="260" y="155">Mermaid</text>
+                </svg>
+                <figcaption class="diagram__bar">
+                  <span class="badge">mermaid</span>
+                  <span>Pinch 5× · pan · export PNG / SVG</span>
+                </figcaption>
+              </figure>
+            </div>
+          </article>
+
+          <article class="card reveal span-5">
+            <span class="card__icon" aria-hidden="true"><svg class="icon"><use href="#i-code"></use></svg></span>
+            <h3>Code, callouts, footnotes</h3>
+            <p>highlight.js colours fenced code, each block gets a language badge and a one-tap copy button, and ASCII art scrolls instead of wrapping.</p>
+
+            <figure class="codeblock">
+              <figcaption class="codeblock__bar">
+                <span class="codeblock__lang">ts</span>
+                <span>notes/indexer.ts</span>
+                <button class="copy" type="button" data-copy aria-label="Copy code sample">
+                  <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  <span data-copy-label>Copy</span>
+                </button>
+              </figcaption>
+<pre class="src"><code>const note = await vault.open(<span class="t t--val">"Graph theory, lightly"</span>);
+vault.on(<span class="t t--val">"save"</span>, (id) =&gt; index.update(id)); <span class="t t--meta">// 500 ms debounce</span>
+
+<span class="t t--key">if</span> (note.words &gt; 0) {
+  await index.commit(note.id);
+}</code></pre>
+            </figure>
+
+            <aside class="callout callout--tip">
+              <span class="callout__tag">Tip</span>
+              <p>Auto-save lands 500 ms after the last keystroke and flushes when the app moves to the background.</p>
+            </aside>
+
+            <div class="callout-chips">
+              <span class="mini-chip">[!NOTE]</span>
+              <span class="mini-chip">[!TIP]</span>
+              <span class="mini-chip">[!IMPORTANT]</span>
+              <span class="mini-chip">[!WARNING]</span>
+              <span class="mini-chip">[!CAUTION]</span>
+            </div>
+            <p class="card__fine">Collapsible <code>&lt;details&gt;</code> blocks, footnotes and scrollable tables are part of the same renderer.</p>
+          </article>
+
+          <article class="card reveal span-4">
+            <span class="card__icon" aria-hidden="true"><svg class="icon"><use href="#i-archive"></use></svg></span>
+            <h3>ZIP backup &amp; restore</h3>
+            <p>Export the whole vault or a single folder subtree, then restore it on another device.</p>
+            <ul class="ticks">
+              <li>Real folder paths, relative <code>.md</code> links and <code>_assets/</code>, plus <code>manifest.json</code></li>
+              <li>Restore rejects <code>..</code> and absolute paths, caps unpacked size at 100 MB</li>
+              <li>Temp-unpack, then commit — a failed restore changes nothing</li>
+              <li>Manifest-less Markdown ZIPs are accepted too</li>
+            </ul>
+          </article>
+
+          <article class="card reveal span-4">
+            <span class="card__icon" aria-hidden="true"><svg class="icon"><use href="#i-sheet"></use></svg></span>
+            <h3>PDF export</h3>
+            <p>Notes print through a dedicated light stylesheet, so a dark theme never ruins a page.</p>
+            <ul class="ticks">
+              <li>Math and diagrams rendered for print</li>
+              <li>Images inlined as base64</li>
+              <li>Header sheet with H1–H3 outline scrolling source and preview together</li>
+              <li>Share sheet opens with the finished PDF</li>
+            </ul>
+          </article>
+
+          <article class="card reveal span-4">
+            <span class="card__icon" aria-hidden="true"><svg class="icon"><use href="#i-open"></use></svg></span>
+            <h3>Open With &amp; single notes</h3>
+            <p>Send a note out as <code>.md</code>, or pull one in from any other app.</p>
+            <ul class="ticks">
+              <li><code>VIEW</code> and <code>SEND</code> intents for <code>.md</code> and <code>.txt</code></li>
+              <li><code>file://</code> and <code>content://</code> URIs</li>
+              <li>Read-only Quick View, or import straight into a folder</li>
+              <li>Multi-file import and share</li>
+            </ul>
+          </article>
+
+          <article class="card card--privacy reveal span-12">
+            <div class="card__icon" aria-hidden="true"><svg class="icon"><use href="#i-shield"></use></svg></div>
+            <div class="card__privacy-copy">
+              <h3>Private by construction, not by policy</h3>
+              <p>There is no account system and no sync server to leak anything. Note content never makes a network request: rendering happens inside a WebView locked down with a fresh CSP nonce on every mount, and SVG blocks pass through DOMPurify before they reach the DOM.</p>
+            </div>
+            <dl class="specs">
+              <div><dt>android.allowBackup</dt><dd>false</dd></div>
+              <div><dt>WebView CSP</dt><dd>per-mount nonce</dd></div>
+              <div><dt>Telemetry</dt><dd>none</dd></div>
+              <div><dt>Themes</dt><dd>Light · Dark · OLED · dynamic colour</dd></div>
+            </dl>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── 05 STACK ───────────── -->
+    <section class="section" id="stack" aria-labelledby="stack-title">
+      <div class="shell">
+        <header class="section__head reveal">
+          <p class="eyebrow">05 — Tech stack</p>
+          <h2 id="stack-title">Chosen for what runs <em>on device</em>.</h2>
+        </header>
+
+        <div class="stack-wrap reveal">
+          <dl class="stack">
+            <div class="stack__row">
+              <dt>Framework &amp; routing</dt>
+              <dd><strong>Expo SDK 58</strong> · expo-router · CNG · native intent interception</dd>
+            </div>
+            <div class="stack__row">
+              <dt>UI &amp; theme</dt>
+              <dd><strong>React Native Paper v5</strong> · Material Design 3 · Android 12+ dynamic colour · OLED <code>#000000</code></dd>
+            </div>
+            <div class="stack__row">
+              <dt>Database &amp; search</dt>
+              <dd><strong>expo-sqlite</strong> · Drizzle ORM · FTS5 · bm25 ranking + snippets</dd>
+            </div>
+            <div class="stack__row">
+              <dt>File storage</dt>
+              <dd><strong>expo-file-system</strong> · <code>.md</code> as the source of truth · atomic <code>.tmp</code> writes · local <code>vault_assets/</code></dd>
+            </div>
+            <div class="stack__row">
+              <dt>Editor</dt>
+              <dd><strong>CodeMirror 6</strong> · <code>@codemirror/search</code> · built-in undo / redo history</dd>
+            </div>
+            <div class="stack__row">
+              <dt>Preview &amp; diagrams</dt>
+              <dd><strong>markdown-it</strong> · KaTeX · Mermaid · @viz-js/viz (WASM) · highlight.js · DOMPurify — bundled into single HTML strings with esbuild</dd>
+            </div>
+            <div class="stack__row">
+              <dt>Backup &amp; export</dt>
+              <dd><strong>jszip</strong> · expo-print · expo-sharing · expo-clipboard</dd>
+            </div>
+          </dl>
+          <p class="stack__rule"><span>Architecture rule</span> screens call services → services call repositories → only repositories touch the database.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── DOWNLOAD ───────────── -->
+    <section class="download" id="download" aria-labelledby="download-title">
+      <div class="shell">
+        <div class="download__panel reveal">
+          <div class="download__copy">
+            <p class="eyebrow">Get VaultMD</p>
+            <h2 id="download-title">One APK. No account.</h2>
+            <p class="download__lede">Install the Android build, drop a folder of Markdown on your phone, and start writing offline. An iOS build ships from the same Expo project through EAS.</p>
+            <div class="download__actions">
+              <a class="btn btn--primary btn--lg" href="./app/VaultMD.apk" download>
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                Download VaultMD.apk
+              </a>
+              <a class="btn btn--on-dark btn--lg" href="#writing">See the editor again</a>
+            </div>
+            <p class="download__path">The button points at <code>./app/VaultMD.apk</code> — drop your build into the <code>app/</code> folder next to this page.</p>
+          </div>
+
+          <ol class="install">
+            <li>
+              <span class="install__n">01</span>
+              <div>
+                <h3>Download the APK</h3>
+                <p>Save <code>VaultMD.apk</code> from this site to your phone.</p>
+              </div>
+            </li>
+            <li>
+              <span class="install__n">02</span>
+              <div>
+                <h3>Allow the install</h3>
+                <p>Android asks once to allow installs from your browser or file manager.</p>
+              </div>
+            </li>
+            <li>
+              <span class="install__n">03</span>
+              <div>
+                <h3>Open VaultMD</h3>
+                <p>First launch creates <code>vault_files/</code>, <code>vault_assets/</code> and <code>vault.db</code> on the device.</p>
+              </div>
+            </li>
+            <li>
+              <span class="install__n">04</span>
+              <div>
+                <h3>Bring your notes</h3>
+                <p>Import a ZIP backup through Settings → Restore, and your folders, links and images come along.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer__top">
+        <div class="footer__brand">
+          <a class="brand" href="#top" aria-label="VaultMD — back to top">
+            <span class="brand__mark">
+              <img class="brand__icon" src="asset/android-icon-foreground.png" alt="" width="32" height="32" decoding="async" onerror="this.parentNode.classList.add('is-fallback')">
+              <svg class="brand__glyph" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <rect x="2" y="2" width="28" height="28" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
+                <path d="M11 9.5h7l3.5 3.5v9.5H11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path>
+                <circle cx="16.2" cy="18" r="1.7" fill="currentColor"></circle>
+                <path d="M16.2 19.6v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+              </svg>
+            </span>
+            <span class="brand__name">Vault<span class="brand__md">MD</span></span>
+          </a>
+          <p>An offline-first, local-first Markdown vault and knowledge manager. Your notes stay in your pocket.</p>
+        </div>
+        <ul class="footer__links">
+          <li><a href="#vault">The vault</a></li>
+          <li><a href="#writing">Writing</a></li>
+          <li><a href="#graph">Search &amp; links</a></li>
+          <li><a href="#export">Rendering &amp; export</a></li>
+          <li><a href="#stack">Tech stack</a></li>
+          <li><a href="#download">Download</a></li>
+        </ul>
+      </div>
+      <div class="footer__bottom">
+        <span>© <span data-year>2026</span> VaultMD</span>
+        <span>Static site — <code>index.html</code> · <code>css/</code> · <code>js/</code> · <code>app/</code></span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- libraries (CDN) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- site modules -->
+  <script defer src="js/md-highlight.js"></script>
+  <script defer src="js/tex.js"></script>
+  <script defer src="js/theme.js"></script>
+  <script defer src="js/nav.js"></script>
+  <script defer src="js/hero-scene.js"></script>
+  <script defer src="js/phone-demo.js"></script>
+  <script defer src="js/writing-demo.js"></script>
+  <script defer src="js/finder-demo.js"></script>
+  <script defer src="js/motion.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>

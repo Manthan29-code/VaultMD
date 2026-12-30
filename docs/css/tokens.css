@@ -1,0 +1,121 @@
+/* ============================================================
+   tokens.css — design tokens for the three VaultMD themes
+   light  : drafting-sheet bone paper + ink + cobalt
+   dark   : deep slate green-black
+   oled   : pure #000000 (mirrors the app's OLED mode)
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* type */
+  --font-display: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+
+  --step--1: clamp(0.78rem, 0.76rem + 0.1vw, 0.86rem);
+  --step-0: clamp(0.95rem, 0.92rem + 0.18vw, 1.05rem);
+  --step-1: clamp(1.08rem, 1rem + 0.42vw, 1.28rem);
+  --step-2: clamp(1.4rem, 1.18rem + 1vw, 1.9rem);
+  --step-3: clamp(2.05rem, 1.5rem + 2.6vw, 3.35rem);
+  --step-4: clamp(2.7rem, 1.45rem + 5.2vw, 5.5rem);
+
+  /* shape + rhythm */
+  --radius-sm: 6px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  --shell: 1180px;
+  --gutter: clamp(1.1rem, 4vw, 2.5rem);
+  --section-y: clamp(4.2rem, 8.5vw, 7.5rem);
+
+  /* palette — light */
+  --bg: #edf0ea;
+  --bg-2: #f4f6f1;
+  --panel: #fbfcfa;
+  --ink: #0f1512;
+  --ink-2: #4e5a54;
+  --ink-3: #7b8681;
+  --line: rgba(15, 21, 18, 0.12);
+  --line-2: rgba(15, 21, 18, 0.24);
+  --accent: #1c47f5;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(28, 71, 245, 0.08);
+  --accent-line: rgba(28, 71, 245, 0.3);
+  --shadow: 0 34px 70px -34px rgba(15, 21, 18, 0.36), 0 2px 6px rgba(15, 21, 18, 0.05);
+
+  --device-frame: #101614;
+
+  /* dark surfaces: editor, code blocks, vault panel */
+  --code-bg: #101619;
+  --code-panel: #0b1013;
+  --code-ink: #e5ece9;
+  --code-dim: #7d8d92;
+  --code-accent: #88a4ff;
+  --code-alt: #9fd6c0;
+  --code-line: rgba(229, 236, 233, 0.12);
+
+  /* inverted closing panel (stays dark in every theme) */
+  --invert-bg: #10161a;
+  --invert-ink: #edf2ef;
+  --invert-muted: rgba(237, 242, 239, 0.64);
+  --invert-line: rgba(237, 242, 239, 0.14);
+  --invert-accent: #93a9ff;
+}
+
+/* ── Dark ─────────────────────────────────────────────────── */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0d1211;
+  --bg-2: #121a17;
+  --panel: #151e1b;
+  --ink: #e8eeea;
+  --ink-2: #a2b0a9;
+  --ink-3: #7a8882;
+  --line: rgba(232, 238, 234, 0.12);
+  --line-2: rgba(232, 238, 234, 0.24);
+  --accent: #88a4ff;
+  --accent-ink: #08102b;
+  --accent-soft: rgba(136, 164, 255, 0.12);
+  --accent-line: rgba(136, 164, 255, 0.34);
+  --shadow: 0 34px 70px -34px rgba(0, 0, 0, 0.9), 0 2px 6px rgba(0, 0, 0, 0.35);
+
+  --device-frame: #1c2522;
+
+  --code-bg: #0e1514;
+  --code-panel: #0a100f;
+  --code-line: rgba(229, 236, 233, 0.14);
+
+  --invert-bg: #17211e;
+  --invert-line: rgba(237, 242, 239, 0.1);
+}
+
+/* ── OLED ─────────────────────────────────────────────────── */
+[data-theme='oled'] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --bg-2: #070a09;
+  --panel: #0b0f0e;
+  --ink: #f2f6f3;
+  --ink-2: #a9b6b0;
+  --ink-3: #7f8d87;
+  --line: rgba(242, 246, 243, 0.13);
+  --line-2: rgba(242, 246, 243, 0.26);
+  --accent: #8fa8ff;
+  --accent-ink: #050b24;
+  --accent-soft: rgba(143, 168, 255, 0.13);
+  --accent-line: rgba(143, 168, 255, 0.36);
+  --shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.95);
+
+  --device-frame: #0f1412;
+
+  --code-bg: #090d0c;
+  --code-panel: #050807;
+  --code-line: rgba(242, 246, 243, 0.14);
+
+  --invert-bg: #0a0e0d;
+  --invert-line: rgba(237, 242, 239, 0.14);
+}
